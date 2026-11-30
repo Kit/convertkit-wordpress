@@ -123,6 +123,25 @@ class RestrictContentArchiveTest extends WPTestCase
 	}
 
 	/**
+	 * Test that an archive returns the excerpt, and not the first page's content, for a paginated Post
+	 * restricted by Member Content with a Read More tag on a later page.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testArchiveContentRestrictedPaginatedMoreTagOnLaterPage()
+	{
+		// Create a restricted, paginated Post with a Read More tag on the second page.
+		$post_id = $this->createRestrictedPost( '<p>Member-only content.</p><!--nextpage--><p>Page two.</p><!--more--><p>More.</p>', 'Excerpt content.' );
+
+		// Get the Post's archive content.
+		$content = $this->getArchiveContent( $post_id );
+
+		// Assert only the excerpt is returned.
+		$this->assertStringContainsString( 'Excerpt content.', $content );
+		$this->assertStringNotContainsString( 'Member-only content.', $content );
+	}
+
+	/**
 	 * Test that an archive returns the full content for a Post that is not restricted by Member Content.
 	 *
 	 * @since   3.4.8

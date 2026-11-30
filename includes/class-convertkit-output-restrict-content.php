@@ -1448,7 +1448,8 @@ class ConvertKit_Output_Restrict_Content {
 		}
 
 		// Bail if WordPress is only outputting the content before the Read More tag.
-		if ( ! $more && strpos( $post->post_content, '<!--more' ) !== false ) {
+		// WordPress only splits on a Read More tag on the first page of a paginated Post.
+		if ( ! $more && strpos( explode( '<!--nextpage-->', $post->post_content )[0], '<!--more' ) !== false ) {
 			return $content;
 		}
 
