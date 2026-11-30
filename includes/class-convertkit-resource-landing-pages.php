@@ -158,7 +158,15 @@ class ConvertKit_Resource_Landing_Pages extends ConvertKit_Resource_V4 {
 		// If the ID is a URL, this is a Legacy Landing Page defined for use on this Page
 		// in a Plugin version < 1.9.6.
 		// 1.9.6+ always uses a Landing Page ID.
-		if ( strstr( $id, 'http' ) ) {
+		if ( is_string( $id ) && strstr( $id, 'http' ) ) {
+			// Bail if the URL isn't one of the account's Legacy Landing Pages, so any other URL can't be fetched and output.
+			if ( ! $this->is_legacy_landing_page_url( $id ) ) {
+				return new WP_Error(
+					'convertkit_resource_landing_pages_get_html',
+					__( 'The Landing Page URL is not a Kit Legacy Landing Page.', 'convertkit' )
+				);
+			}
+
 			// Return Legacy Landing Page HTML for url property.
 			return $this->api->get_landing_page_html( $id, $settings->debug_enabled() );
 		}
@@ -191,6 +199,44 @@ class ConvertKit_Resource_Landing_Pages extends ConvertKit_Resource_V4 {
 
 		// Return Landing Page HTML for embed_url property.
 		return $this->api->get_landing_page_html( $this->resources[ $id ]['embed_url'], $settings->debug_enabled() );
+
+	}
+
+	/**
+	 * Determines whether the given URL is on the same host (e.g. app.kit.com or a custom domain)
+	 * as one of the account's Legacy Landing Pages.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   string $url    Legacy Landing Page URL.
+	 * @return  bool
+	 */
+	private function is_legacy_landing_page_url( $url ) {
+
+		// Bail if no resources exist.
+		if ( ! is_array( $this->resources ) ) {
+			return false;
+		}
+
+		// Bail if the URL isn't a valid http(s) URL.
+		$host = wp_parse_url( $url, PHP_URL_HOST );
+		if ( ! $host || ! in_array( wp_parse_url( $url, PHP_URL_SCHEME ), array( 'http', 'https' ), true ) ) {
+			return false;
+		}
+
+		foreach ( $this->resources as $landing_page ) {
+			// Skip non-legacy Landing Pages.
+			if ( ! isset( $landing_page['url'] ) || ! is_string( $landing_page['url'] ) ) {
+				continue;
+			}
+
+			// Match the host, rather than the full URL, as the stored URL's scheme or query arguments may differ.
+			if ( strtolower( (string) wp_parse_url( $landing_page['url'], PHP_URL_HOST ) ) === strtolower( $host ) ) {
+				return true;
+			}
+		}
+
+		return false;
 
 	}
 
