@@ -364,6 +364,65 @@ class BlockFormBuilderTest extends WPTestCase
 	}
 
 	/**
+	 * Test that the subscriber isn't created, tagged or redirected when the block was displayed on a
+	 * Post that isn't published, such as a Contributor previewing their draft.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testSubmissionRejectedForNonPublicPost()
+	{
+		foreach ( [ 'draft', 'pending', 'private', 'future' ] as $status ) {
+			$this->requests = [];
+			$this->redirect = '';
+
+			// Render the block as a Contributor previewing their Post, then submit it as a logged out visitor.
+			$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], redirect: 'https://example.com', expect_redirect: false, post_status: $status, author_role: 'contributor');
+
+			// Confirm no requests were made to Kit, no redirect occurred, and the error is displayed.
+			$this->assertCount(0, $this->requests, $status);
+			$this->assertEquals('', $this->redirect, $status);
+			$this->assertInstanceOf(\WP_Error::class, $this->block->error, $status);
+			$this->assertEquals('convertkit_block_form_builder_invalid_signature', $this->block->error->get_error_code(), $status);
+		}
+	}
+
+	/**
+	 * Test that a user who can edit a draft Post can submit the block when previewing it.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testSubmissionPermittedForDraftPostWhenUserCanEdit()
+	{
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], post_status: 'draft', author_role: 'contributor', submit_as_author: true);
+
+		$this->assertNotEmpty($this->requests);
+	}
+
+	/**
+	 * Test that a published Post's block can be submitted by a logged out visitor.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testSubmissionPermittedForPublishedPost()
+	{
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], author_role: 'contributor');
+
+		$this->assertNotEmpty($this->requests);
+	}
+
+	/**
+	 * Test that a block displayed outside of a Post, such as a block theme's template, can be submitted.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testSubmissionPermittedWhenNoPost()
+	{
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], post_status: false);
+
+		$this->assertNotEmpty($this->requests);
+	}
+
+	/**
 	 * Submits the Form Builder block with the given Form, Tag and Sequence IDs, using the
 	 * hidden fields output by the block.
 	 *
@@ -377,24 +436,42 @@ class BlockFormBuilderTest extends WPTestCase
 	 * @param   array  $changes          Changes to make to the submitted fields. A null value removes the field.
 	 * @param   bool   $expect_redirect  Whether the block should redirect after subscribing.
 	 * @param   string $redirect         Redirect URL block setting.
+	 * @param   bool|string $post_status Status of the Post the block is displayed on, or false for no Post.
+	 * @param   bool|string $author_role Role of the Post's author, who renders the block. False renders as the current user.
+	 * @param   bool   $submit_as_author Submit as the Post's author, instead of a logged out visitor.
 	 */
-	private function submit($form_id = 0, $tag_id = 0, $sequence_id = 0, $include_name = true, $block_index = 0, $changes = [], $expect_redirect = true, $redirect = '')
+	private function submit($form_id = 0, $tag_id = 0, $sequence_id = 0, $include_name = true, $block_index = 0, $changes = [], $expect_redirect = true, $redirect = '', $post_status = 'publish', $author_role = false, $submit_as_author = false)
 	{
-		$post_id = static::factory()->post->create();
+		$author_id = $author_role ? static::factory()->user->create([ 'role' => $author_role ]) : get_current_user_id();
+		$post_id   = $post_status ? static::factory()->post->create(
+			[
+				'post_status' => $post_status,
+				'post_author' => $author_id,
+				'post_date'   => $post_status === 'future' ? gmdate('Y-m-d H:i:s', time() + DAY_IN_SECONDS) : gmdate('Y-m-d H:i:s'),
+			]
+		) : 0;
+
+		// Render the block as the Post's author.
+		$user_id = get_current_user_id();
+		wp_set_current_user($author_id);
+		$fields = $this->getHiddenFields(
+			$post_id,
+			[
+				'form_id'       => (int) $form_id,
+				'tag_id'        => (int) $tag_id,
+				'sequence_id'   => (int) $sequence_id,
+				'store_entries' => true,
+				'redirect'      => $redirect,
+			]
+		);
+
+		// Submit as a logged out visitor, unless submitting as the Post's author.
+		wp_set_current_user($submit_as_author ? $author_id : $user_id);
 
 		// Build the request from the block's hidden fields.
 		$_REQUEST['_wpnonce']   = wp_create_nonce('convertkit_block_form_builder');
 		$_REQUEST['convertkit'] = array_merge(
-			$this->getHiddenFields(
-				$post_id,
-				[
-					'form_id'       => (int) $form_id,
-					'tag_id'        => (int) $tag_id,
-					'sequence_id'   => (int) $sequence_id,
-					'store_entries' => true,
-					'redirect'      => $redirect,
-				]
-			),
+			$fields,
 			[
 				'email' => 'kit@example.com',
 			]
@@ -440,7 +517,7 @@ class BlockFormBuilderTest extends WPTestCase
 	private function getHiddenFields($post_id, $atts)
 	{
 		global $post;
-		$post = get_post($post_id); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$post = $post_id ? get_post($post_id) : null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
 		$block = new \ConvertKit_Block_Form_Builder();
 		$html  = $block->render($atts, '<div class="wp-block-convertkit-form-builder"><input type="email" name="convertkit[email]" /><input type="text" name="convertkit[custom_fields][last_name]" /></div>');

@@ -145,6 +145,17 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 		// Sanitize form data.
 		$form_data = map_deep( wp_unslash( $_REQUEST['convertkit'] ), 'sanitize_text_field' );
 
+		// Bail if the block was displayed on a Post that isn't published, such as a draft's preview, unless the
+		// user can edit it. This prevents a Contributor using a draft's block settings and signature to subscribe,
+		// tag or redirect without the block being reviewed.
+		if ( ! $this->can_submit_for_post( absint( $form_data['post_id'] ) ) ) {
+			$this->error = new WP_Error(
+				'convertkit_block_form_builder_invalid_signature',
+				__( 'Sorry, we were unable to subscribe you. Please refresh the page and try again.', 'convertkit' )
+			);
+			return;
+		}
+
 		// Bail if the email address is invalid. The entry isn't stored, as an invalid
 		// email address is of no use to the creator.
 		if ( ! is_email( $form_data['email'] ) ) {
@@ -994,6 +1005,41 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 
 		// Remove the subscriber ID, which is only used when visiting a link from a Kit email, and the subscribed parameter.
 		return remove_query_arg( array( 'ck_subscriber_id', $this->subscribed_query_arg ), esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) );
+
+	}
+
+	/**
+	 * Returns whether the block can be submitted for the given Post ID i.e. the Post is published
+	 * and publicly viewable, or the current user can edit it.
+	 *
+	 * A Post ID of zero is permitted, as the block was displayed outside of a Post e.g. in a
+	 * block theme's template.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   int $post_id    Post ID.
+	 * @return  bool
+	 */
+	private function can_submit_for_post( $post_id ) {
+
+		// Permit blocks displayed outside of a Post.
+		if ( ! $post_id ) {
+			return true;
+		}
+
+		// Bail if the Post doesn't exist.
+		$post = get_post( $post_id );
+		if ( ! $post ) {
+			return false;
+		}
+
+		// Permit if the Post is published and publicly viewable.
+		if ( $post->post_status === 'publish' && is_post_type_viewable( $post->post_type ) ) {
+			return true;
+		}
+
+		// Permit if the user can edit the Post e.g. previewing their own draft.
+		return current_user_can( 'edit_post', $post_id );
 
 	}
 
