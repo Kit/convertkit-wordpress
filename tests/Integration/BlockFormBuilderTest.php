@@ -428,17 +428,17 @@ class BlockFormBuilderTest extends WPTestCase
 	 *
 	 * @since   3.4.5
 	 *
-	 * @param   int    $form_id          Form ID.
-	 * @param   int    $tag_id           Tag ID.
-	 * @param   int    $sequence_id      Sequence ID.
-	 * @param   bool   $include_name     Include the Name field.
-	 * @param   int    $block_index      Block index.
-	 * @param   array  $changes          Changes to make to the submitted fields. A null value removes the field.
-	 * @param   bool   $expect_redirect  Whether the block should redirect after subscribing.
-	 * @param   string $redirect         Redirect URL block setting.
+	 * @param   int         $form_id          Form ID.
+	 * @param   int         $tag_id           Tag ID.
+	 * @param   int         $sequence_id      Sequence ID.
+	 * @param   bool        $include_name     Include the Name field.
+	 * @param   int         $block_index      Block index.
+	 * @param   array       $changes          Changes to make to the submitted fields. A null value removes the field.
+	 * @param   bool        $expect_redirect  Whether the block should redirect after subscribing.
+	 * @param   string      $redirect         Redirect URL block setting.
 	 * @param   bool|string $post_status Status of the Post the block is displayed on, or false for no Post.
 	 * @param   bool|string $author_role Role of the Post's author, who renders the block. False renders as the current user.
-	 * @param   bool   $submit_as_author Submit as the Post's author, instead of a logged out visitor.
+	 * @param   bool        $submit_as_author Submit as the Post's author, instead of a logged out visitor.
 	 */
 	private function submit($form_id = 0, $tag_id = 0, $sequence_id = 0, $include_name = true, $block_index = 0, $changes = [], $expect_redirect = true, $redirect = '', $post_status = 'publish', $author_role = false, $submit_as_author = false)
 	{
