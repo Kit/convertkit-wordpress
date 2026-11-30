@@ -685,6 +685,83 @@ class BroadcastsExportTest extends WPTestCase
 	}
 
 	/**
+	 * Test that a Contributor can't export their own draft Post using the row action,
+	 * and the row action isn't displayed to them.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testRowActionNotPermittedForContributor()
+	{
+		// Create a Contributor and their draft Post.
+		$user_id = $this->factory->user->create( [ 'role' => 'contributor' ] );
+		wp_set_current_user( $user_id );
+		$post_id = $this->factory->post->create(
+			[
+				'post_title'  => 'Kit: Export: Contributor',
+				'post_status' => 'draft',
+				'post_author' => $user_id,
+			]
+		);
+
+		// Confirm the row action isn't displayed.
+		$this->assertArrayNotHasKey( 'convertkit_broadcast_export', $this->exporter->add_row_action( [], get_post( $post_id ) ) );
+
+		// Confirm running the row action fails, and no Broadcast is created.
+		$this->expectException( \WPDieException::class );
+		try {
+			$this->runRowAction( $post_id );
+		} finally {
+			$this->assertEquals( [], $this->requests );
+		}
+	}
+
+	/**
+	 * Test that an Author can export their own Post using the row action.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testRowActionPermittedForAuthor()
+	{
+		// Create an Author and their Post.
+		$user_id = $this->factory->user->create( [ 'role' => 'author' ] );
+		wp_set_current_user( $user_id );
+		$post_id = $this->factory->post->create(
+			[
+				'post_title'  => 'Kit: Export: Author',
+				'post_author' => $user_id,
+			]
+		);
+
+		// Confirm the row action is displayed.
+		$this->assertArrayHasKey( 'convertkit_broadcast_export', $this->exporter->add_row_action( [], get_post( $post_id ) ) );
+
+		// Run the row action, confirming a Broadcast is created.
+		$this->runRowAction( $post_id );
+		$this->assertEquals( [ 'POST broadcasts' ], $this->requests );
+		$this->assertEquals( 123, $this->exporter->get_post_broadcast_id( $post_id ) );
+	}
+
+	/**
+	 * Runs the row action to export the given Post, as if the row action link was clicked.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   int $post_id    Post ID.
+	 */
+	private function runRowAction( $post_id )
+	{
+		$_REQUEST['nonce']             = wp_create_nonce( 'action-convertkit-broadcast-export' );
+		$_REQUEST['convertkit-action'] = 'broadcast-export';
+		$_REQUEST['id']                = (string) $post_id;
+
+		try {
+			$this->exporter->run_row_action();
+		} finally {
+			unset( $_REQUEST['nonce'], $_REQUEST['convertkit-action'], $_REQUEST['id'] );
+		}
+	}
+
+	/**
 	 * Creates a Post that was previously exported to Broadcast ID 456.
 	 *
 	 * @since   3.4.8
