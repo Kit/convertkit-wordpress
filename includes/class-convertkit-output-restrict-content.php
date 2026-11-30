@@ -469,7 +469,8 @@ class ConvertKit_Output_Restrict_Content {
 		$this->resource_type = $this->get_resource_type();
 		$this->resource_id   = $this->get_resource_id();
 
-		// If Restrict Content is by tag, tag the subscriber.
+		// If Restrict Content is by tag, create the subscriber so the code can be sent.
+		// They're tagged once they verify their email address in subscriber_authentication_verify().
 		if ( $this->resource_type === 'tag' ) {
 			// Check spam protection (reCAPTCHA or Cloudflare Turnstile, depending on Plugin settings).
 			$spam_protection = new ConvertKit_Spam_Protection();
@@ -481,8 +482,8 @@ class ConvertKit_Output_Restrict_Content {
 				return;
 			}
 
-			// Tag subscriber.
-			$result = $this->api->tag_subscribe( $this->resource_id, $email );
+			// Create subscriber.
+			$result = $this->api->create_subscriber( $email );
 
 			// Bail if an error occurred.
 			if ( is_wp_error( $result ) ) {
@@ -765,8 +766,60 @@ class ConvertKit_Output_Restrict_Content {
 		// Store subscriber ID in cookie.
 		$this->store_subscriber_id_in_cookie( $subscriber_id );
 
+		// If Restrict Content is by tag, tag the subscriber now their email address is verified.
+		$result = $this->maybe_tag_verified_subscriber( $post_id, $subscriber_id );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
 		// Return signed subscriber ID.
 		return $subscriber_id;
+
+	}
+
+	/**
+	 * Tags the verified subscriber with the Post's Tag, if the Post is restricted by Tag.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   int    $post_id                Post ID.
+	 * @param   string $signed_subscriber_id   Signed Subscriber ID.
+	 * @return  bool|WP_Error
+	 */
+	private function maybe_tag_verified_subscriber( $post_id, $signed_subscriber_id ) {
+
+		// Get the resource type and ID from the Post's settings.
+		$this->post_id       = absint( $post_id );
+		$this->resource_type = $this->get_resource_type();
+		$this->resource_id   = $this->get_resource_id();
+
+		// Bail if the Post isn't restricted by Tag.
+		if ( $this->resource_type !== 'tag' || ! $this->resource_id ) {
+			return false;
+		}
+
+		// Get the subscriber ID from the signed subscriber ID.
+		$profile = $this->get_profile( $signed_subscriber_id );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $profile ) ) {
+			return $profile;
+		}
+
+		// Tag subscriber.
+		$result = $this->api->tag_subscriber( absint( $this->resource_id ), absint( $profile['id'] ) );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		// Clear the cached profile, as it doesn't include the Tag.
+		unset( $this->profiles[ $signed_subscriber_id ] );
+
+		return true;
 
 	}
 
