@@ -742,6 +742,35 @@ class BroadcastsExportTest extends WPTestCase
 	}
 
 	/**
+	 * Test that an Author can't export another user's Post using the row action,
+	 * and the row action isn't displayed to them.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testRowActionNotPermittedForAuthorOnOthersPost()
+	{
+		// Create an Administrator's Post, and become an Author.
+		$post_id = $this->factory->post->create(
+			[
+				'post_title'  => 'Kit: Export: Administrator',
+				'post_author' => $this->factory->user->create( [ 'role' => 'administrator' ] ),
+			]
+		);
+		wp_set_current_user( $this->factory->user->create( [ 'role' => 'author' ] ) );
+
+		// Confirm the row action isn't displayed.
+		$this->assertArrayNotHasKey( 'convertkit_broadcast_export', $this->exporter->add_row_action( [], get_post( $post_id ) ) );
+
+		// Confirm running the row action fails, and no Broadcast is created.
+		$this->expectException( \WPDieException::class );
+		try {
+			$this->runRowAction( $post_id );
+		} finally {
+			$this->assertEquals( [], $this->requests );
+		}
+	}
+
+	/**
 	 * Runs the row action to export the given Post, as if the row action link was clicked.
 	 *
 	 * @since   3.5.5

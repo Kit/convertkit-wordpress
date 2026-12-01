@@ -118,8 +118,9 @@ class ConvertKit_Broadcasts_Exporter {
 			return;
 		}
 
-		// Bail if the current user cannot publish the Post being exported.
-		if ( ! current_user_can( 'publish_post', $post_id ) ) {
+		// Bail if the current user cannot edit and publish the Post being exported.
+		// publish_post only checks the Post Type's publish capability, not who owns the Post.
+		if ( ! current_user_can( 'edit_post', $post_id ) || ! current_user_can( 'publish_post', $post_id ) ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to export this Post.', 'convertkit' ) );
 		}
 
@@ -182,8 +183,8 @@ class ConvertKit_Broadcasts_Exporter {
 	 */
 	public function add_row_action( $actions, $post ) {
 
-		// Bail if the current user cannot publish the Post.
-		if ( ! current_user_can( 'publish_post', $post->ID ) ) {
+		// Bail if the current user cannot edit and publish the Post.
+		if ( ! current_user_can( 'edit_post', $post->ID ) || ! current_user_can( 'publish_post', $post->ID ) ) {
 			return $actions;
 		}
 
