@@ -1802,8 +1802,9 @@ class ConvertKit_Output_Restrict_Content {
 	 */
 	public function get_url( $post_id, $cache_bust = false ) {
 
-		// Get URL of Post.
-		$url = get_permalink( $post_id );
+		// Get URL of Post, falling back to the home URL if the Post isn't public, so the
+		// permalink of a draft, pending, scheduled or private Post isn't disclosed.
+		$url = $this->is_post_public( $post_id ) ? get_permalink( $post_id ) : home_url( '/' );
 
 		// If no cache busting required, return the URL now.
 		if ( ! $cache_bust ) {
@@ -1820,6 +1821,28 @@ class ConvertKit_Output_Restrict_Content {
 			),
 			$url
 		);
+
+	}
+
+	/**
+	 * Determines if the given Post is published and its Post Type is publicly viewable.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   int $post_id    Post ID.
+	 * @return  bool
+	 */
+	private function is_post_public( $post_id ) {
+
+		// Don't use get_post() with no Post ID, as it returns the global Post.
+		$post = absint( $post_id ) ? get_post( absint( $post_id ) ) : null;
+
+		// Bail if the Post doesn't exist.
+		if ( ! $post ) {
+			return false;
+		}
+
+		return $post->post_status === 'publish' && is_post_type_viewable( $post->post_type );
 
 	}
 
