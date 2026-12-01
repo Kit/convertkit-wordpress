@@ -148,6 +148,45 @@ class RestrictContentFeedTest extends WPTestCase
 	}
 
 	/**
+	 * Test that a feed doesn't output the enclosures (audio and video file URLs) for a Post
+	 * restricted by Member Content.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testFeedEnclosureRestricted()
+	{
+		// Create a restricted Post with an enclosure.
+		$post_id = $this->createRestrictedPost( '<p>Member-only content.</p>' );
+		add_post_meta( $post_id, 'enclosure', "https://example.com/member-only.mp3\n1234\naudio/mpeg\n" );
+
+		// Assert the enclosure URL isn't output in the RSS or Atom feed.
+		$enclosures = $this->getFeedEnclosures( $post_id );
+		$this->assertStringNotContainsString( 'member-only.mp3', $enclosures['rss'] );
+		$this->assertStringNotContainsString( 'member-only.mp3', $enclosures['atom'] );
+	}
+
+	/**
+	 * Test that a feed outputs the enclosures for a Post that is not restricted by Member Content.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testFeedEnclosureNotRestricted()
+	{
+		// Create a Post with an enclosure.
+		$post_id = static::factory()->post->create(
+			[
+				'post_content' => '<p>Public content.</p>',
+			]
+		);
+		add_post_meta( $post_id, 'enclosure', "https://example.com/public.mp3\n1234\naudio/mpeg\n" );
+
+		// Assert the enclosure URL is output in the RSS and Atom feed.
+		$enclosures = $this->getFeedEnclosures( $post_id );
+		$this->assertStringContainsString( 'https://example.com/public.mp3', $enclosures['rss'] );
+		$this->assertStringContainsString( 'https://example.com/public.mp3', $enclosures['atom'] );
+	}
+
+	/**
 	 * Creates a Post restricted to a Kit Product.
 	 *
 	 * @since   3.4.8
@@ -197,6 +236,40 @@ class RestrictContentFeedTest extends WPTestCase
 		return [
 			'content' => get_the_content_feed( 'rss2' ),
 			'excerpt' => apply_filters( 'the_excerpt_rss', get_the_excerpt() ),
+		];
+	}
+
+	/**
+	 * Returns the enclosures WordPress outputs in the RSS and Atom feeds for the given Post.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   int $post_id    Post ID.
+	 * @return  array
+	 */
+	private function getFeedEnclosures( $post_id )
+	{
+		global $post;
+
+		// Load the RSS feed.
+		$this->go_to( get_feed_link() );
+		$this->assertTrue( is_feed() );
+
+		// Setup the Post, as the feed's loop would.
+		$post = get_post( $post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata( $post );
+
+		ob_start();
+		rss_enclosure();
+		$rss = ob_get_clean();
+
+		ob_start();
+		atom_enclosure();
+		$atom = ob_get_clean();
+
+		return [
+			'rss'  => $rss,
+			'atom' => $atom,
 		];
 	}
 }

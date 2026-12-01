@@ -138,6 +138,8 @@ class ConvertKit_Output_Restrict_Content {
 		add_action( 'rest_api_init', array( $this, 'register_rest_content_filters' ) );
 		add_filter( 'the_content_feed', array( $this, 'maybe_restrict_content_preview' ) );
 		add_filter( 'the_excerpt_rss', array( $this, 'maybe_restrict_feed_excerpt' ) );
+		add_filter( 'rss_enclosure', array( $this, 'maybe_restrict_feed_enclosure' ) );
+		add_filter( 'atom_enclosure', array( $this, 'maybe_restrict_feed_enclosure' ) );
 		add_action( 'init', array( $this, 'initialize_classes' ), 2 );
 		add_action( 'init', array( $this, 'maybe_run_subscriber_authentication' ), 3 );
 		add_action( 'wp', array( $this, 'maybe_run_subscriber_logout' ), 3 );
@@ -1423,6 +1425,26 @@ class ConvertKit_Output_Restrict_Content {
 
 		// Build the excerpt from the content preview.
 		return $this->get_excerpt_from_content_preview( $this->maybe_restrict_content_preview( apply_filters( 'the_content', get_the_content() ) ) );
+
+	}
+
+	/**
+	 * Removes a Post's enclosures (audio and video file URLs) from RSS and Atom feeds,
+	 * if the Post is restricted and the visitor cannot view it.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   string $html   Enclosure HTML.
+	 * @return  string
+	 */
+	public function maybe_restrict_feed_enclosure( $html ) {
+
+		// Bail if the visitor can view the Post.
+		if ( $this->can_view_post( get_the_ID() ) ) {
+			return $html;
+		}
+
+		return '';
 
 	}
 
