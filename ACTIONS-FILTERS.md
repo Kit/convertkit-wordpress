@@ -993,7 +993,7 @@ add_filter( 'convertkit_block_broadcasts_build_html_list_item', function( $html,
 </pre>
 <h3 id="convertkit_block_form_builder_render">
 						convertkit_block_form_builder_render
-						<code>includes/blocks/class-convertkit-block-form-builder.php::790</code>
+						<code>includes/blocks/class-convertkit-block-form-builder.php::801</code>
 					</h3><h4>Overview</h4>
 						<p>Filter the block's content immediately before it is output.</p><h4>Parameters</h4>
 					<table>
@@ -1322,7 +1322,7 @@ add_filter( 'convertkit_settings_broadcasts_get_defaults', function( $defaults )
 </pre>
 <h3 id="convertkit_broadcasts_exporter_preview_text">
 						convertkit_broadcasts_exporter_preview_text
-						<code>includes/class-convertkit-broadcasts-exporter.php::332</code>
+						<code>includes/class-convertkit-broadcasts-exporter.php::338</code>
 					</h3><h4>Overview</h4>
 						<p>Define the preview text for the Broadcast created from the WordPress Post.</p><h4>Parameters</h4>
 					<table>
@@ -1353,7 +1353,7 @@ add_filter( 'convertkit_broadcasts_exporter_preview_text', function( $preview_te
 </pre>
 <h3 id="convertkit_broadcasts_exporter_web_link_text">
 						convertkit_broadcasts_exporter_web_link_text
-						<code>includes/class-convertkit-broadcasts-exporter.php::535</code>
+						<code>includes/class-convertkit-broadcasts-exporter.php::541</code>
 					</h3><h4>Overview</h4>
 						<p>Define the text for the link to read the Post on the web, in Broadcasts created from WordPress Posts.</p><h4>Parameters</h4>
 					<table>
@@ -1577,7 +1577,7 @@ add_filter( 'convertkit_wishlist_settings_get_defaults', function( $defaults ) {
 </pre>
 <h3 id="convertkit_output_restrict_content_content_preview">
 						convertkit_output_restrict_content_content_preview
-						<code>includes/class-convertkit-output-restrict-content.php::2105</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2204</code>
 					</h3><h4>Overview</h4>
 						<p>Define the output for the content preview when the visitor is not an authenticated subscriber.</p><h4>Parameters</h4>
 					<table>
@@ -1608,7 +1608,7 @@ add_filter( 'convertkit_output_restrict_content_content_preview', function( $con
 </pre>
 <h3 id="convertkit_output_restrict_content_get_resource_type">
 						convertkit_output_restrict_content_get_resource_type
-						<code>includes/class-convertkit-output-restrict-content.php::1842</code>
+						<code>includes/class-convertkit-output-restrict-content.php::1941</code>
 					</h3><h4>Overview</h4>
 						<p>Define the ConvertKit Resource Type that the visitor must be subscribed against to access this content, overriding the Post setting. Return false or an empty string to not restrict content.</p><h4>Parameters</h4>
 					<table>
@@ -1639,7 +1639,7 @@ add_filter( 'convertkit_output_restrict_content_get_resource_type', function( $r
 </pre>
 <h3 id="convertkit_output_restrict_content_get_resource_id">
 						convertkit_output_restrict_content_get_resource_id
-						<code>includes/class-convertkit-output-restrict-content.php::1880</code>
+						<code>includes/class-convertkit-output-restrict-content.php::1979</code>
 					</h3><h4>Overview</h4>
 						<p>Define the ConvertKit Resource ID that the visitor must be subscribed against to access this content, overriding the Post setting. Return 0 to not restrict content.</p><h4>Parameters</h4>
 					<table>
@@ -1670,7 +1670,7 @@ add_filter( 'convertkit_output_restrict_content_get_resource_id', function( $res
 </pre>
 <h3 id="convertkit_output_restrict_content_call_to_action">
 						convertkit_output_restrict_content_call_to_action
-						<code>includes/class-convertkit-output-restrict-content.php::2119</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2218</code>
 					</h3><h4>Overview</h4>
 						<p>Define the output for the call to action, displayed below the content preview, when the visitor is not an authenticated subscriber.</p><h4>Parameters</h4>
 					<table>
@@ -1701,7 +1701,7 @@ add_filter( 'convertkit_output_restrict_content_call_to_action', function( $call
 </pre>
 <h3 id="convertkit_output_restrict_content_container_css_classes">
 						convertkit_output_restrict_content_container_css_classes
-						<code>includes/class-convertkit-output-restrict-content.php::2132</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2231</code>
 					</h3><h4>Overview</h4>
 						<p>Define the container CSS classes to wrap the content preview and call to action within.</p><h4>Parameters</h4>
 					<table>
@@ -1732,7 +1732,7 @@ add_filter( 'convertkit_output_restrict_content_container_css_classes', function
 </pre>
 <h3 id="convertkit_output_restrict_content_is_crawler_permitted_user_agent_ip_ranges">
 						convertkit_output_restrict_content_is_crawler_permitted_user_agent_ip_ranges
-						<code>includes/class-convertkit-output-restrict-content.php::2849</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2948</code>
 					</h3><h4>Overview</h4>
 						<p>Define the permitted user agents and their IP address ranges that can bypass Restrict Content to index content for search engines.</p><h4>Parameters</h4>
 					<table>
@@ -2800,7 +2800,7 @@ do_action( 'convertkit_gutenberg_enqueue_styles_editor_and_frontend', function( 
 </pre>
 <h3 id="convertkit_restrict_content_register_content_filter">
 						convertkit_restrict_content_register_content_filter
-						<code>includes/class-convertkit-output-restrict-content.php::790</code>
+						<code>includes/class-convertkit-output-restrict-content.php::845</code>
 					</h3><h4>Parameters</h4>
 					<table>
 						<thead>

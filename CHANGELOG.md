@@ -1,3 +1,13 @@
+### 3.5.5 2026-12-02
+* Fix: Member Content: Tag subscribers once they verify their email address, not when they enter it
+* Fix: Member Content: Sanitize the token and subscriber code when verifying a subscriber
+* Fix: Member Content: Archives: Restrict content when the Read More tag is on a later page
+* Fix: Member Content: Don't output restricted Posts' audio and video enclosures in RSS and Atom feeds
+* Fix: Member Content: Use the home URL for magic links and redirects when the Post isn't public
+* Fix: Landing Pages: Only fetch Legacy Landing Page URLs on the host of the account's Legacy Landing Pages
+* Fix: Form Builder: Don't subscribe using a block displayed on a Post that isn't published
+* Fix: Broadcasts: Only permit users who can edit and publish the Post to export it using the row action
+
 ### 3.5.4 2026-11-26
 * Fix: Member Content: Don't display restricted attachments in feeds, embeds or oEmbed responses
 * Fix: Elementor: Widgets: Output colors using Elementor's styles, supporting Global Colors and the editor's live preview
