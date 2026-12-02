@@ -138,6 +138,8 @@ class ConvertKit_Output_Restrict_Content {
 		add_action( 'rest_api_init', array( $this, 'register_rest_content_filters' ) );
 		add_filter( 'the_content_feed', array( $this, 'maybe_restrict_content_preview' ) );
 		add_filter( 'the_excerpt_rss', array( $this, 'maybe_restrict_feed_excerpt' ) );
+		add_filter( 'rss_enclosure', array( $this, 'maybe_restrict_feed_enclosure' ) );
+		add_filter( 'atom_enclosure', array( $this, 'maybe_restrict_feed_enclosure' ) );
 		add_action( 'init', array( $this, 'initialize_classes' ), 2 );
 		add_action( 'init', array( $this, 'maybe_run_subscriber_authentication' ), 3 );
 		add_action( 'wp', array( $this, 'maybe_run_subscriber_logout' ), 3 );
@@ -202,7 +204,7 @@ class ConvertKit_Output_Restrict_Content {
 							return is_string( $param );
 
 						},
-						'sanitize_callback' => 'sanitize_text_field',
+						'sanitize_callback' => 'sanitize_key',
 					),
 
 					// Resource ID: Validate resource ID is an integer, if included in the request.
@@ -341,7 +343,7 @@ class ConvertKit_Output_Restrict_Content {
 							return is_string( $param );
 
 						},
-						'sanitize_callback' => 'sanitize_text_field',
+						'sanitize_callback' => 'sanitize_key',
 					),
 
 					// Subscriber Code: Validate subscriber code is included in the request and is a string.
@@ -352,7 +354,7 @@ class ConvertKit_Output_Restrict_Content {
 							return is_string( $param );
 
 						},
-						'sanitize_callback' => 'sanitize_text_field',
+						'sanitize_callback' => 'sanitize_key',
 					),
 				),
 				'callback'            => function ( $request ) {
@@ -461,7 +463,7 @@ class ConvertKit_Output_Restrict_Content {
 		}
 
 		// Sanitize inputs.
-		$email         = sanitize_text_field( wp_unslash( $_REQUEST['convertkit_email'] ) );
+		$email         = sanitize_email( wp_unslash( $_REQUEST['convertkit_email'] ) );
 		$this->post_id = absint( $_REQUEST['convertkit_post_id'] );
 
 		// Get the resource type and ID from the Post's settings, not the request, so the subscriber
@@ -469,7 +471,8 @@ class ConvertKit_Output_Restrict_Content {
 		$this->resource_type = $this->get_resource_type();
 		$this->resource_id   = $this->get_resource_id();
 
-		// If Restrict Content is by tag, tag the subscriber.
+		// If Restrict Content is by tag, create the subscriber so the code can be sent.
+		// They're tagged once they verify their email address in subscriber_authentication_verify().
 		if ( $this->resource_type === 'tag' ) {
 			// Check spam protection (reCAPTCHA or Cloudflare Turnstile, depending on Plugin settings).
 			$spam_protection = new ConvertKit_Spam_Protection();
@@ -481,8 +484,8 @@ class ConvertKit_Output_Restrict_Content {
 				return;
 			}
 
-			// Tag subscriber.
-			$result = $this->api->tag_subscribe( $this->resource_id, $email );
+			// Create subscriber.
+			$result = $this->api->create_subscriber( $email );
 
 			// Bail if an error occurred.
 			if ( is_wp_error( $result ) ) {
@@ -550,7 +553,7 @@ class ConvertKit_Output_Restrict_Content {
 		}
 
 		// Store the token so it's included in the subscriber code form if verification fails.
-		$this->token = sanitize_text_field( wp_unslash( $_REQUEST['token'] ) );
+		$this->token = sanitize_key( wp_unslash( $_REQUEST['token'] ) );
 
 		// Store the post ID if this is an AJAX request.
 		// This won't be included if clicking the link in the magic link email, so fall back to using
@@ -562,7 +565,7 @@ class ConvertKit_Output_Restrict_Content {
 		}
 
 		// Run subscriber verification.
-		$subscriber_id = $this->subscriber_authentication_verify( $this->post_id, sanitize_text_field( wp_unslash( $_REQUEST['token'] ) ), sanitize_text_field( wp_unslash( $_REQUEST['subscriber_code'] ) ) );
+		$subscriber_id = $this->subscriber_authentication_verify( $this->post_id, $this->token, sanitize_key( wp_unslash( $_REQUEST['subscriber_code'] ) ) );
 
 		// Bail if an error occurred.
 		if ( is_wp_error( $subscriber_id ) ) {
@@ -765,8 +768,60 @@ class ConvertKit_Output_Restrict_Content {
 		// Store subscriber ID in cookie.
 		$this->store_subscriber_id_in_cookie( $subscriber_id );
 
+		// If Restrict Content is by tag, tag the subscriber now their email address is verified.
+		$result = $this->maybe_tag_verified_subscriber( $post_id, $subscriber_id );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
 		// Return signed subscriber ID.
 		return $subscriber_id;
+
+	}
+
+	/**
+	 * Tags the verified subscriber with the Post's Tag, if the Post is restricted by Tag.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   int    $post_id                Post ID.
+	 * @param   string $signed_subscriber_id   Signed Subscriber ID.
+	 * @return  bool|WP_Error
+	 */
+	private function maybe_tag_verified_subscriber( $post_id, $signed_subscriber_id ) {
+
+		// Get the resource type and ID from the Post's settings.
+		$this->post_id       = absint( $post_id );
+		$this->resource_type = $this->get_resource_type();
+		$this->resource_id   = $this->get_resource_id();
+
+		// Bail if the Post isn't restricted by Tag.
+		if ( $this->resource_type !== 'tag' || ! $this->resource_id ) {
+			return false;
+		}
+
+		// Get the subscriber ID from the signed subscriber ID.
+		$profile = $this->get_profile( $signed_subscriber_id );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $profile ) ) {
+			return $profile;
+		}
+
+		// Tag subscriber.
+		$result = $this->api->tag_subscriber( absint( $this->resource_id ), absint( $profile['id'] ) );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		// Clear the cached profile, as it doesn't include the Tag.
+		unset( $this->profiles[ $signed_subscriber_id ] );
+
+		return true;
 
 	}
 
@@ -1374,6 +1429,26 @@ class ConvertKit_Output_Restrict_Content {
 	}
 
 	/**
+	 * Removes a Post's enclosures (audio and video file URLs) from RSS and Atom feeds,
+	 * if the Post is restricted and the visitor cannot view it.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   string $html   Enclosure HTML.
+	 * @return  string
+	 */
+	public function maybe_restrict_feed_enclosure( $html ) {
+
+		// Bail if the visitor can view the Post.
+		if ( $this->can_view_post( get_the_ID() ) ) {
+			return $html;
+		}
+
+		return '';
+
+	}
+
+	/**
 	 * Builds an excerpt from the given content preview, using the same length and more text as WordPress.
 	 *
 	 * @since   3.5.1
@@ -1448,7 +1523,8 @@ class ConvertKit_Output_Restrict_Content {
 		}
 
 		// Bail if WordPress is only outputting the content before the Read More tag.
-		if ( ! $more && strpos( $post->post_content, '<!--more' ) !== false ) {
+		// WordPress only splits on a Read More tag on the first page of a paginated Post.
+		if ( ! $more && strpos( explode( '<!--nextpage-->', $post->post_content )[0], '<!--more' ) !== false ) {
 			return $content;
 		}
 
@@ -1726,8 +1802,9 @@ class ConvertKit_Output_Restrict_Content {
 	 */
 	public function get_url( $post_id, $cache_bust = false ) {
 
-		// Get URL of Post.
-		$url = get_permalink( $post_id );
+		// Get URL of Post, falling back to the home URL if the Post isn't public, so the
+		// permalink of a draft, pending, scheduled or private Post isn't disclosed.
+		$url = $this->is_post_public( $post_id ) ? get_permalink( $post_id ) : home_url( '/' );
 
 		// If no cache busting required, return the URL now.
 		if ( ! $cache_bust ) {
@@ -1744,6 +1821,28 @@ class ConvertKit_Output_Restrict_Content {
 			),
 			$url
 		);
+
+	}
+
+	/**
+	 * Determines if the given Post is published and its Post Type is publicly viewable.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   int $post_id    Post ID.
+	 * @return  bool
+	 */
+	private function is_post_public( $post_id ) {
+
+		// Don't use get_post() with no Post ID, as it returns the global Post.
+		$post = absint( $post_id ) ? get_post( absint( $post_id ) ) : null;
+
+		// Bail if the Post doesn't exist.
+		if ( ! $post ) {
+			return false;
+		}
+
+		return $post->post_status === 'publish' && is_post_type_viewable( $post->post_type );
 
 	}
 

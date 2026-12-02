@@ -300,6 +300,10 @@ class KitRestrictContent extends \Codeception\Module
 		// Confirm that the CTA displays with the expected text.
 		$this->seeRestrictContentSubscriberCode($I, $options['settings']['email_check_heading'], $options['settings']['email_check_text']);
 
+		// Confirm the subscriber was created, but not tagged, as they haven't verified their email address.
+		$subscriber = $I->apiCheckSubscriberExists($I, $emailAddress);
+		$I->apiCheckSubscriberHasNoTags($I, $subscriber['id']);
+
 		// Confirm that the visible text displays, hidden text does not display and the CTA displays.
 		if ( ! empty($options['visible_content'])) {
 			$I->see($options['visible_content']);

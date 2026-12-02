@@ -70,18 +70,19 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 	}
 
 	/**
-	 * Test that the subscriber is tagged with the Post's Tag, not a Tag specified in the request.
+	 * Test that the subscriber is created but not tagged when entering their email address on a Post
+	 * restricted by Tag, as their email address hasn't been verified yet.
 	 *
-	 * @since   3.5.3
+	 * @since   3.5.5
 	 */
-	public function testSubscriberTaggedWithPostTag()
+	public function testSubscriberCreatedButNotTaggedBeforeVerification()
 	{
 		$this->authenticate('tag_' . $_ENV['CONVERTKIT_API_TAG_ID'], 'tag', 999);
 
-		// Confirm the subscriber was tagged with the Post's Tag, and the code sent.
+		// Confirm the subscriber was created but not tagged, and the code sent.
 		$urls = array_column($this->requests, 'url');
-		$this->assertCount(1, preg_grep('/tags\/' . $_ENV['CONVERTKIT_API_TAG_ID'] . '\/subscribers/', $urls));
-		$this->assertCount(0, preg_grep('/tags\/999/', $urls));
+		$this->assertCount(1, preg_grep('/v4\/subscribers$/', $urls));
+		$this->assertCount(0, preg_grep('/tags\//', $urls));
 		$this->assertStringContainsString('subscriber_authentication/send_code', end($urls));
 	}
 
@@ -118,18 +119,61 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 	}
 
 	/**
-	 * Submits the subscriber authentication request for a Post with the given Member Content setting,
-	 * and the given resource type and ID in the request.
+	 * Test that the subscriber is tagged with the Post's Tag once they verify their email address.
 	 *
-	 * @since   3.5.3
+	 * @since   3.5.5
+	 */
+	public function testVerifiedSubscriberTaggedWithPostTag()
+	{
+		$result = $this->verify('tag_' . $_ENV['CONVERTKIT_API_TAG_ID']);
+
+		// Confirm the signed subscriber ID was returned, and the subscriber tagged after verification.
+		$this->assertEquals('signed-subscriber-id', $result);
+		$urls = array_column($this->requests, 'url');
+		$this->assertStringContainsString('subscriber_authentication/verify', $urls[0]);
+		$this->assertCount(1, preg_grep('/tags\/' . $_ENV['CONVERTKIT_API_TAG_ID'] . '\/subscribers\/123456$/', $urls));
+	}
+
+	/**
+	 * Test that the verified subscriber isn't tagged when the Post is restricted by Product.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testVerifiedSubscriberNotTaggedWhenPostRestrictedByProduct()
+	{
+		$result = $this->verify('product_' . $_ENV['CONVERTKIT_API_PRODUCT_ID']);
+
+		// Confirm the signed subscriber ID was returned, and the subscriber wasn't tagged.
+		$this->assertEquals('signed-subscriber-id', $result);
+		$this->assertCount(0, preg_grep('/tags\//', array_column($this->requests, 'url')));
+	}
+
+	/**
+	 * Test that the verified subscriber isn't tagged when the Post isn't restricted e.g. the Member Content
+	 * Login block.
+	 *
+	 * @since   3.5.5
+	 */
+	public function testVerifiedSubscriberNotTaggedWhenPostNotRestricted()
+	{
+		$result = $this->verify('');
+
+		// Confirm the signed subscriber ID was returned, and the subscriber wasn't tagged.
+		$this->assertEquals('signed-subscriber-id', $result);
+		$this->assertCount(0, preg_grep('/tags\//', array_column($this->requests, 'url')));
+	}
+
+	/**
+	 * Creates a Post with the given Member Content setting.
+	 *
+	 * @since   3.5.5
 	 *
 	 * @param   string $restrict_content   Post's Member Content setting.
-	 * @param   string $resource_type      Resource type in the request.
-	 * @param   int    $resource_id        Resource ID in the request.
+	 * @return  int
 	 */
-	private function authenticate($restrict_content, $resource_type, $resource_id)
+	private function createPost($restrict_content)
 	{
-		$post_id = static::factory()->post->create(
+		return static::factory()->post->create(
 			[
 				'meta_input' => [
 					'_wp_convertkit_post_meta' => [
@@ -141,6 +185,36 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 				],
 			]
 		);
+	}
+
+	/**
+	 * Verifies the subscriber's token and code for a Post with the given Member Content setting.
+	 *
+	 * @since   3.5.5
+	 *
+	 * @param   string $restrict_content   Post's Member Content setting.
+	 * @return  WP_Error|string
+	 */
+	private function verify($restrict_content)
+	{
+		$output_restrict_content = new \ConvertKit_Output_Restrict_Content();
+		$output_restrict_content->initialize_classes();
+		return $output_restrict_content->subscriber_authentication_verify($this->createPost($restrict_content), 'token', '123456');
+	}
+
+	/**
+	 * Submits the subscriber authentication request for a Post with the given Member Content setting,
+	 * and the given resource type and ID in the request.
+	 *
+	 * @since   3.5.3
+	 *
+	 * @param   string $restrict_content   Post's Member Content setting.
+	 * @param   string $resource_type      Resource type in the request.
+	 * @param   int    $resource_id        Resource ID in the request.
+	 */
+	private function authenticate($restrict_content, $resource_type, $resource_id)
+	{
+		$post_id = $this->createPost($restrict_content);
 
 		$_REQUEST['_wpnonce']                 = wp_create_nonce('convertkit_restrict_content_login');
 		$_REQUEST['convertkit_email']         = 'kit@example.com';
@@ -173,17 +247,19 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 		// Store request.
 		$this->requests[] = [
 			'url'  => $url,
-			'body' => json_decode($args['body'], true),
+			'body' => isset($args['body']) && is_string($args['body']) ? json_decode($args['body'], true) : null,
 		];
 
 		return [
 			'headers'  => [],
 			'body'     => wp_json_encode(
 				[
-					'subscriber' => [
+					'subscriber'    => [
 						'id' => 123456,
 					],
-					'token'      => 'token',
+					'token'         => 'token',
+					'subscriber_id' => 'signed-subscriber-id',
+					'id'            => 123456,
 				]
 			),
 			'response' => [
