@@ -47,6 +47,11 @@ class SubscriberTest extends WPTestCase
 		);
 
 		$this->subscriber = new \ConvertKit_Subscriber();
+
+		// Clear the results of verifying hashed email addresses in earlier tests.
+		$verified = new \ReflectionProperty(\ConvertKit_Subscriber::class, 'verified');
+		$verified->setAccessible(true);
+		$verified->setValue(null, []);
 	}
 
 	/**
@@ -56,7 +61,8 @@ class SubscriberTest extends WPTestCase
 	 */
 	public function tearDown(): void
 	{
-		unset($_COOKIE['ck_subscriber_id'], $_COOKIE['ck_subscriber_id_signature']);
+		unset($_COOKIE['ck_subscriber_id'], $_COOKIE['ck_subscriber_id_signature'], $_COOKIE['kit_pending_subscriber']);
+		remove_all_filters('pre_http_request');
 		remove_all_filters('convertkit_subscriber_allow_unverified_id');
 		deactivate_plugins('convertkit/wp-convertkit.php');
 		parent::tearDown();
@@ -173,6 +179,170 @@ class SubscriberTest extends WPTestCase
 		$this->assertFalse($method->invoke($this->subscriber, '987654321', hash('sha256', strtolower('IÑTËRNÂTIÔNÀLIZÆTIØN@Kit.com'))));
 
 		remove_filter( 'pre_http_request', array( $this, 'mockSubscriberResponse' ) );
+	}
+
+	/**
+	 * Test that the subscriber ID in the pending cookie is returned and stored in the signed
+	 * cookie when the hashed email address matches the subscriber, and the pending cookie
+	 * is deleted.
+	 *
+	 * @since   3.5.6
+	 */
+	public function testPendingSubscriberIDVerified()
+	{
+		$requests = $this->countKitAPIRequests();
+		add_filter( 'pre_http_request', array( $this, 'mockSubscriberResponse' ), 10, 3 );
+
+		$_COOKIE['kit_pending_subscriber'] = '987654321.' . hash('sha256', 'iñtërnâtiônàlizætiøn@kit.com');
+
+		// Assert the subscriber ID is returned, stored in the signed cookie, and the pending cookie deleted.
+		$this->assertEquals('987654321', $this->subscriber->get_subscriber_id());
+		$this->assertArrayNotHasKey('kit_pending_subscriber', $_COOKIE);
+		$this->assertEquals(hash_hmac('sha256', 'ck_subscriber_id_987654321', wp_salt()), $_COOKIE['ck_subscriber_id_signature']);
+
+		// Assert later calls in the request use the signed cookie, without another API request.
+		$this->assertEquals('987654321', ( new \ConvertKit_Subscriber() )->get_subscriber_id());
+		$this->assertEquals(1, $requests->count);
+	}
+
+	/**
+	 * Test that the subscriber ID in the pending cookie is ignored and the pending cookie deleted
+	 * when the hashed email address doesn't match the subscriber.
+	 *
+	 * @since   3.5.6
+	 */
+	public function testPendingSubscriberIDWithInvalidHashedEmail()
+	{
+		add_filter( 'pre_http_request', array( $this, 'mockSubscriberResponse' ), 10, 3 );
+
+		$_COOKIE['kit_pending_subscriber'] = '987654321.' . hash('sha256', 'not-the-subscriber@kit.com');
+
+		$this->assertFalse($this->subscriber->get_subscriber_id());
+		$this->assertArrayNotHasKey('kit_pending_subscriber', $_COOKIE);
+		$this->assertArrayNotHasKey('ck_subscriber_id_signature', $_COOKIE);
+	}
+
+	/**
+	 * Test that the subscriber ID in the pending cookie is ignored and the pending cookie deleted
+	 * when Kit can't be reached.
+	 *
+	 * @since   3.5.6
+	 */
+	public function testPendingSubscriberIDWhenAPIFails()
+	{
+		add_filter( 'pre_http_request', array( $this, 'mockErrorResponse' ), 10, 3 );
+
+		$_COOKIE['kit_pending_subscriber'] = '111111111.' . hash('sha256', 'iñtërnâtiônàlizætiøn@kit.com');
+
+		$this->assertFalse($this->subscriber->get_subscriber_id());
+		$this->assertArrayNotHasKey('kit_pending_subscriber', $_COOKIE);
+		$this->assertArrayNotHasKey('ck_subscriber_id_signature', $_COOKIE);
+	}
+
+	/**
+	 * Test that an invalid pending cookie is ignored and deleted, without an API request.
+	 *
+	 * @since   3.5.6
+	 */
+	public function testPendingSubscriberIDWithInvalidFormat()
+	{
+		$requests = $this->countKitAPIRequests();
+		$hash     = hash('sha256', 'iñtërnâtiônàlizætiøn@kit.com');
+
+		foreach ( [ 'abc.' . $hash, '987654321.abc', '987654321', $hash, '987654321.' . $hash . '.1', '-1.' . $hash ] as $value ) {
+			$_COOKIE['kit_pending_subscriber'] = $value;
+			$this->assertFalse($this->subscriber->get_subscriber_id(), $value);
+			$this->assertArrayNotHasKey('kit_pending_subscriber', $_COOKIE, $value);
+		}
+
+		$this->assertEquals(0, $requests->count);
+	}
+
+	/**
+	 * Test that the pending cookie is ignored, and not deleted, when the signed cookie
+	 * identifies the subscriber.
+	 *
+	 * @since   3.5.6
+	 */
+	public function testPendingSubscriberIDIgnoredWhenSignedCookieExists()
+	{
+		$requests = $this->countKitAPIRequests();
+
+		$_COOKIE['ck_subscriber_id']           = '123';
+		$_COOKIE['ck_subscriber_id_signature'] = hash_hmac('sha256', 'ck_subscriber_id_123', wp_salt());
+		$_COOKIE['kit_pending_subscriber']     = '987654321.' . hash('sha256', 'iñtërnâtiônàlizætiøn@kit.com');
+
+		$this->assertEquals('123', $this->subscriber->get_subscriber_id());
+		$this->assertArrayHasKey('kit_pending_subscriber', $_COOKIE);
+		$this->assertEquals(0, $requests->count);
+	}
+
+	/**
+	 * Test that forget() deletes the pending cookie.
+	 *
+	 * @since   3.5.6
+	 */
+	public function testForgetDeletesPendingSubscriberID()
+	{
+		$_COOKIE['kit_pending_subscriber'] = '987654321.' . hash('sha256', 'iñtërnâtiônàlizætiøn@kit.com');
+
+		$this->subscriber->forget();
+
+		$this->assertArrayNotHasKey('kit_pending_subscriber', $_COOKIE);
+	}
+
+	/**
+	 * Counts the requests made to the Kit API, returning an object whose `count` property
+	 * holds the number of requests.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @return  object
+	 */
+	private function countKitAPIRequests()
+	{
+		$requests = (object) [ 'count' => 0 ];
+		add_filter(
+			'pre_http_request',
+			function ( $response, $parsed_args, $url ) use ( $requests ) {
+				if ( strpos( $url, 'https://api.kit.com/' ) === 0 ) {
+					++$requests->count;
+				}
+				return $response;
+			},
+			1,
+			3
+		);
+
+		return $requests;
+	}
+
+	/**
+	 * Mocks an error response for any Kit API request.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   mixed  $response       HTTP Response.
+	 * @param   array  $parsed_args    Request arguments.
+	 * @param   string $url            Request URL.
+	 * @return  mixed
+	 */
+	public function mockErrorResponse( $response, $parsed_args, $url )
+	{
+		if ( strpos( $url, 'https://api.kit.com/' ) !== 0 ) {
+			return $response;
+		}
+
+		return array(
+			'headers'       => array(),
+			'body'          => wp_json_encode( array( 'errors' => array( 'Internal server error' ) ) ),
+			'response'      => array(
+				'code'    => 500,
+				'message' => 'Internal Server Error',
+			),
+			'cookies'       => array(),
+			'http_response' => null,
+		);
 	}
 
 	/**
