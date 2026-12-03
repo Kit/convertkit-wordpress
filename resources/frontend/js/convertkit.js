@@ -227,6 +227,39 @@ function convertKitTurnstileFormSubmit(token) {
 // Scope the function to the window object as webpack will wrap everything in a closure,
 // resulting in the function not being available globally.
 window.convertKitTurnstileFormSubmit = convertKitTurnstileFormSubmit;
+
+/**
+ * Re-renders Cloudflare Turnstile widgets that Turnstile rendered before this script loaded
+ * e.g. when a performance plugin delays this script until the visitor interacts with the page.
+ *
+ * Turnstile only binds the `data-callback` function if it exists when the widget is rendered,
+ * so the form wouldn't be submitted once a token is generated.
+ *
+ * @since 3.5.6
+ */
+function convertKitTurnstileRebindCallback() {
+	if (typeof window.turnstile === 'undefined') {
+		return;
+	}
+
+	document
+		.querySelectorAll(
+			'.cf-turnstile[data-callback="convertKitTurnstileFormSubmit"]'
+		)
+		.forEach(function (widget) {
+			// Skip widgets Turnstile hasn't rendered yet, as it'll bind the callback when it does.
+			if (
+				widget.querySelector('[name="cf-turnstile-response"]') === null
+			) {
+				return;
+			}
+
+			window.turnstile.remove(widget);
+			window.turnstile.render(widget);
+		});
+}
+
+convertKitTurnstileRebindCallback();
 /* eslint-enable no-unused-vars */
 
 /**

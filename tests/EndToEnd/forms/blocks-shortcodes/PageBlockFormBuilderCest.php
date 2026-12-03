@@ -1417,6 +1417,106 @@ class PageBlockFormBuilderCest
 	}
 
 	/**
+	 * Test the Form Builder block submits with one click when Cloudflare Turnstile is enabled.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testFormBuilderWithCloudflareTurnstileEnabled(EndToEndTester $I)
+	{
+		$this->_testFormBuilderWithCloudflareTurnstile($I, 'Kit: Page: Form Builder: Block: Cloudflare Turnstile');
+	}
+
+	/**
+	 * Test the Form Builder block submits with one click when Cloudflare Turnstile is enabled,
+	 * and the Plugin's frontend JS is delayed until after the page loads, as performance
+	 * Plugins such as Perfmatters do.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testFormBuilderWithCloudflareTurnstileEnabledAndScriptsDelayed(EndToEndTester $I)
+	{
+		// Delay the Plugin's frontend JS until two seconds after the page loads, so Cloudflare Turnstile
+		// renders its widget before the Plugin's Turnstile callback is defined.
+		$I->haveMuPlugin(
+			'delay-convertkit-js.php',
+			"<?php\n" .
+			"add_filter( 'script_loader_tag', function ( \$tag, \$handle ) { return \$handle === 'convertkit-js' ? str_replace( '<script ', '<script type=\"text/delayed\" ', \$tag ) : \$tag; }, 10, 2 );\n" .
+			"add_action( 'wp_footer', function () { echo \"<script>window.addEventListener('load',function(){setTimeout(function(){document.querySelectorAll('script[type=\\\"text/delayed\\\"]').forEach(function(o){var s=document.createElement('script');s.src=o.src;document.body.appendChild(s);});},2000);});</script>\"; }, 999 );"
+		);
+
+		$this->_testFormBuilderWithCloudflareTurnstile($I, 'Kit: Page: Form Builder: Block: Cloudflare Turnstile: Delayed JS');
+	}
+
+	/**
+	 * Adds the Form Builder block to a Page with Cloudflare Turnstile enabled, and confirms
+	 * the form subscribes after clicking the submit button once.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I      Tester.
+	 * @param   string         $title  Page title.
+	 */
+	private function _testFormBuilderWithCloudflareTurnstile(EndToEndTester $I, $title)
+	{
+		// Setup Plugin and Resources, using Cloudflare's test keys that always pass.
+		$I->setupKitPlugin(
+			$I,
+			[
+				'spam_protection_provider'        => 'cloudflare_turnstile',
+				'cloudflare_turnstile_site_key'   => '1x00000000000000000000AA',
+				'cloudflare_turnstile_secret_key' => '1x0000000000000000000000000000000AA',
+			]
+		);
+		$I->setupKitPluginResources($I);
+
+		// Add a Page using the Gutenberg editor.
+		$I->addGutenbergPage(
+			$I,
+			title: $title
+		);
+
+		// Configure metabox's Form setting = None, ensuring we only test the block in Gutenberg.
+		$I->configurePluginSidebarSettings(
+			$I,
+			form: 'None'
+		);
+
+		// Add block to Page.
+		$I->addGutenbergBlock(
+			$I,
+			blockName: 'Kit Form Builder',
+			blockProgrammaticName: 'convertkit-form-builder'
+		);
+
+		// Publish and view the Page on the frontend site.
+		$I->publishAndViewGutenbergPage($I);
+
+		// Confirm the Turnstile widget is output, and wait for the Plugin's frontend JS to load.
+		$I->seeElementInDOM('div.wp-block-convertkit-form-builder div.cf-turnstile[data-callback="convertKitTurnstileFormSubmit"]');
+		$I->wait(4);
+
+		// Generate email address for this test.
+		$emailAddress = $I->generateEmailAddress();
+
+		// Submit form, clicking the button once.
+		$I->fillField('input[name="convertkit[first_name]"]', 'First');
+		$I->fillField('input[name="convertkit[email]"]', $emailAddress);
+		$I->click('div.wp-block-convertkit-form-builder button[type="submit"]');
+
+		// Confirm that the email address was added to Kit.
+		$I->waitForElementVisible('.convertkit-form-builder-subscribed-message', 15);
+		$I->apiCheckSubscriberExists(
+			$I,
+			emailAddress: $emailAddress,
+			firstName: 'First'
+		);
+	}
+
+	/**
 	 * Test the Form Builder block works when the Store Entries option is enabled,
 	 * with custom fields, tag and sequence settings defined.
 	 *
