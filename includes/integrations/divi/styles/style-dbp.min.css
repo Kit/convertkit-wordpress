@@ -1,0 +1,11 @@
+.convertkit-divi-module,
+.et-db #et-boc .et-l .convertkit-divi-module {
+	padding: 80px 20px 20px 20px;
+	background: url(../../../../resources/backend/images/kit-logo.svg) 50% 25px no-repeat;
+	background-size: 75px auto;
+	background-color: #fff;
+	border: 1px solid #000;
+	font-size: 16px;
+	text-align: center;
+	color: #000;
+}

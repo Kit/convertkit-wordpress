@@ -63,6 +63,47 @@ class DiviPluginFormCest
 	}
 
 	/**
+	 * Test that the Divi Builder Plugin's stylesheet for the Plugin's modules exists, and uses
+	 * the Plugin's version number.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testModuleStylesheetLoaded(EndToEndTester $I)
+	{
+		// Setup Plugin, without defining default Forms.
+		$I->setupKitPluginNoDefaultForms($I);
+		$I->setupKitPluginResources($I);
+
+		// Create a Divi Page in the backend editor.
+		$I->createDiviPageInBackendEditor($I, 'Kit: Page: Form: Divi: Stylesheet');
+
+		// Insert the Form module.
+		$I->insertDiviRowWithModule(
+			$I,
+			name: 'Kit Form',
+			programmaticName: 'convertkit_form',
+			fieldName: 'form',
+			fieldValue: $_ENV['CONVERTKIT_API_FORM_ID']
+		);
+
+		// Save Divi module and view the page on the frontend site.
+		$I->saveDiviModuleInBackendEditorAndViewPage($I);
+
+		// Get the Plugin's version.
+		preg_match( "/define\( 'CONVERTKIT_PLUGIN_VERSION', '([^']+)' \);/", (string) file_get_contents( __DIR__ . '/../../../../wp-convertkit.php' ), $matches ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+		// Confirm the Divi Builder Plugin's stylesheet is requested with the Plugin's version, and exists.
+		$href = $I->grabAttributeFrom('link#convertkit-divi-styles-css', 'href');
+		$I->assertStringContainsString('/includes/integrations/divi/styles/style-dbp.min.css?ver=' . $matches[1], $href);
+		$I->assertFileExists(__DIR__ . '/../../../../includes/integrations/divi/styles/style-dbp.min.css');
+
+		// Deactivate Classic Editor.
+		$I->deactivateThirdPartyPlugin($I, 'classic-editor');
+	}
+
+	/**
 	 * Test the Form module works when a valid Form is selected
 	 * using Divi's backend editor.
 	 *
