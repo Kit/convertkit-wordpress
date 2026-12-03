@@ -33,6 +33,19 @@ class ConvertKit_Subscriber {
 	private $signature_key = 'ck_subscriber_id_signature';
 
 	/**
+	 * Holds the key of the cookie storing the unverified subscriber ID and hashed email address
+	 * from a Kit email link, until a Page needs the subscriber ID.
+	 *
+	 * This deliberately doesn't start with `ck_subscriber_id` or `wordpress_`, so caching
+	 * Plugins and web hosts continue to cache Pages for visitors with this cookie.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @var     string
+	 */
+	private $pending_key = 'kit_pending_subscriber';
+
+	/**
 	 * Holds the results of verifying numeric subscriber IDs against their hashed email
 	 * address in this request, to avoid repeat API calls.
 	 *
@@ -44,7 +57,8 @@ class ConvertKit_Subscriber {
 
 	/**
 	 * Gets the subscriber ID from either the request's `ck_subscriber_id` parameter,
-	 * or the existing `ck_subscriber_id` cookie.
+	 * the existing `ck_subscriber_id` cookie, or the pending cookie stored when the visitor
+	 * clicked a link in a Kit email.
 	 *
 	 * @since   2.0.0
 	 *
@@ -77,8 +91,66 @@ class ConvertKit_Subscriber {
 			return $subscriber_id;
 		}
 
+		// If the subscriber ID and hashed email address from a Kit email link are in a cookie, verify them.
+		if ( isset( $_COOKIE[ $this->pending_key ] ) && ! empty( $_COOKIE[ $this->pending_key ] ) ) {
+			return $this->verify_pending_subscriber_id();
+		}
+
 		// If here, no subscriber ID exists.
 		return false;
+
+	}
+
+	/**
+	 * Verifies the subscriber ID and hashed email address stored in the pending cookie by
+	 * the frontend JS when the visitor clicked a link in a Kit email, storing the subscriber ID
+	 * if the hashed email address matches the subscriber.
+	 *
+	 * The pending cookie is deleted whether or not it's verified, so it's only checked once.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @return  bool|string
+	 */
+	private function verify_pending_subscriber_id() {
+
+		// Bail if no pending cookie exists.
+		if ( ! isset( $_COOKIE[ $this->pending_key ] ) ) {
+			return false;
+		}
+
+		$pending = sanitize_text_field( wp_unslash( $_COOKIE[ $this->pending_key ] ) );
+
+		// Delete the pending cookie.
+		$this->forget_pending();
+
+		// Bail if the pending cookie isn't a numeric subscriber ID and SHA-256 hash.
+		if ( ! preg_match( '/^(\d+)\.([a-f0-9]{64})$/i', $pending, $matches ) ) {
+			return false;
+		}
+
+		// Bail if the hashed email address doesn't match the subscriber, or Kit couldn't be reached.
+		if ( ! $this->verify_hashed_email( $matches[1], $matches[2] ) ) {
+			return false;
+		}
+
+		// Store the subscriber ID, so later calls in this request use the signed cookie.
+		$this->set( $matches[1] );
+		$_COOKIE[ $this->key ] = $matches[1];
+
+		return $matches[1];
+
+	}
+
+	/**
+	 * Deletes the pending cookie.
+	 *
+	 * @since   3.5.6
+	 */
+	private function forget_pending() {
+
+		$this->set_cookie( $this->pending_key, '', time() - ( 365 * DAY_IN_SECONDS ) );
+		unset( $_COOKIE[ $this->pending_key ] );
 
 	}
 
@@ -129,6 +201,7 @@ class ConvertKit_Subscriber {
 		$this->set_cookie( $this->key, '', time() - ( 365 * DAY_IN_SECONDS ) );
 		$this->set_cookie( 'wordpress_' . $this->key, '', time() - ( 365 * DAY_IN_SECONDS ) );
 		$this->set_cookie( $this->signature_key, '', time() - ( 365 * DAY_IN_SECONDS ) );
+		$this->forget_pending();
 
 	}
 
