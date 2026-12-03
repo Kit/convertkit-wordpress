@@ -7,12 +7,12 @@
  */
 
 /**
- * Remove the url subscriber_id url param
+ * Remove the subscriber ID and hashed email address URL params
  *
- * The 'ck_subscriber_id' should only be set on URLs included on
+ * The 'ck_subscriber_id' and 'sh_kit' should only be set on URLs included on
  * links from a ConvertKit email with no other URL parameters.
  * This function removes the parameters so a customer won't share
- * a URL with their subscriber ID in it.
+ * a URL with their subscriber ID or hashed email address in it.
  *
  * @param {string} url URL.
  */
@@ -20,22 +20,22 @@ function convertKitRemoveSubscriberIDFromURL(url) {
 	// Parse URL.
 	const url_object = new URL(url);
 	const ck_subscriber_id = url_object.searchParams.get('ck_subscriber_id');
+	const sh_kit = url_object.searchParams.get('sh_kit');
 
-	// If ck_subscriber_id is null, it's not included in the URL.
-	// Don't modify the URL.
-	if (ck_subscriber_id === null) {
+	// If neither ck_subscriber_id or sh_kit are included in the URL, don't modify the URL.
+	if (ck_subscriber_id === null && sh_kit === null) {
 		return;
 	}
 
 	// Store the subscriber ID and hashed email address, so a later Page that needs the
 	// subscriber ID (e.g. one with a Tag setting) can verify them.
-	convertKitStorePendingSubscriber(
-		ck_subscriber_id,
-		url_object.searchParams.get('sh_kit')
-	);
+	if (ck_subscriber_id !== null) {
+		convertKitStorePendingSubscriber(ck_subscriber_id, sh_kit);
+	}
 
-	// Remove ck_subscriber_id from URL params.
+	// Remove ck_subscriber_id and sh_kit from URL params.
 	url_object.searchParams.delete('ck_subscriber_id');
+	url_object.searchParams.delete('sh_kit');
 
 	// Get title and string of parameters.
 	const title = document.getElementsByTagName('title')[0].innerHTML;
@@ -54,9 +54,11 @@ function convertKitRemoveSubscriberIDFromURL(url) {
 	);
 
 	// Emit custom event with the removed subscriber ID.
-	convertKitEmitCustomEvent('kit_subscriber_id_removed_from_url', {
-		id: ck_subscriber_id,
-	});
+	if (ck_subscriber_id !== null) {
+		convertKitEmitCustomEvent('kit_subscriber_id_removed_from_url', {
+			id: ck_subscriber_id,
+		});
+	}
 }
 
 /**
@@ -282,7 +284,7 @@ window.convertKitTurnstileFormSubmit = convertKitTurnstileFormSubmit;
  */
 if (typeof convertkit !== 'undefined') {
 	document.addEventListener('DOMContentLoaded', function () {
-		// Removes `ck_subscriber_id` from the URI.
+		// Removes `ck_subscriber_id` and `sh_kit` from the URI.
 		convertKitRemoveSubscriberIDFromURL(window.location.href);
 
 		// Set a cookie if any scripts with data-kit-limit-per-session attribute exist.
