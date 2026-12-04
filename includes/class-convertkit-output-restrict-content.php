@@ -711,6 +711,63 @@ class ConvertKit_Output_Restrict_Content {
 	}
 
 	/**
+	 * Returns whether Member Content is configured on this site, meaning at least one published
+	 * Page, Post or Custom Post Type is restricted by a Kit Form, Tag or Product.
+	 *
+	 * Subscribers can only log in when this is true, so sites without Member Content can't be used
+	 * to send login codes to, or verify codes for, a creator's subscribers.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @return  bool
+	 */
+	public function member_content_enabled() {
+
+		$enabled = true;
+
+		$restrict_content_cache = WP_ConvertKit()->get_class( 'restrict_content_cache' );
+		if ( $restrict_content_cache ) {
+			$enabled = count( $restrict_content_cache->get_post_ids() ) > 0;
+
+			// If no restricted Posts are cached, rebuild the cache at most once an hour, in case Posts were
+			// restricted without the cache being updated e.g. by a database import.
+			if ( ! $enabled && get_transient( 'convertkit_restrict_content_cache_rebuilt' ) === false ) {
+				set_transient( 'convertkit_restrict_content_cache_rebuilt', 1, HOUR_IN_SECONDS );
+				$enabled = count( $restrict_content_cache->rebuild() ) > 0;
+			}
+		}
+
+		/**
+		 * Whether Member Content is configured on this site, permitting subscribers to log in.
+		 *
+		 * Return true if Posts are restricted programmatically e.g. using the
+		 * `convertkit_output_restrict_content_get_resource_type` filter.
+		 *
+		 * @since   3.5.6
+		 *
+		 * @param   bool    $enabled    Member Content is configured.
+		 */
+		return (bool) apply_filters( 'convertkit_restrict_content_enabled', $enabled );
+
+	}
+
+	/**
+	 * Returns the error when a subscriber tries to log in on a site without Member Content.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @return  WP_Error
+	 */
+	private function member_content_not_enabled_error() {
+
+		return new WP_Error(
+			'convertkit_restrict_content_not_enabled',
+			__( 'Member Content is not available on this site.', 'convertkit' )
+		);
+
+	}
+
+	/**
 	 * Sends an email to the subscriber with a code and link to authenticate they have access to the email address submitted.
 	 *
 	 * @since   3.1.0
@@ -721,6 +778,11 @@ class ConvertKit_Output_Restrict_Content {
 	 * @return WP_Error|string        Error or Token.
 	 */
 	public function subscriber_authentication_send_code( $email, $post_id ) {
+
+		// Bail if Member Content isn't configured on this site, so the login can't be used to send codes.
+		if ( ! $this->member_content_enabled() ) {
+			return $this->member_content_not_enabled_error();
+		}
 
 		// Send email to subscriber with a link to authenticate they have access to the email address submitted.
 		$token = $this->api->subscriber_authentication_send_code(
@@ -756,6 +818,11 @@ class ConvertKit_Output_Restrict_Content {
 	 * @return WP_Error|string          Error or Signed Subscriber ID.
 	 */
 	public function subscriber_authentication_verify( $post_id, $token, $subscriber_code ) {
+
+		// Bail if Member Content isn't configured on this site, so the login can't be used to verify codes.
+		if ( ! $this->member_content_enabled() ) {
+			return $this->member_content_not_enabled_error();
+		}
 
 		// Verify the token and subscriber code.
 		$subscriber_id = $this->api->subscriber_authentication_verify( $token, $subscriber_code );

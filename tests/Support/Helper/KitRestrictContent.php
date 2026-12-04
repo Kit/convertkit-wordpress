@@ -168,7 +168,7 @@ class KitRestrictContent extends \Codeception\Module
 			$options = $defaults;
 		}
 
-		return $I->havePostInDatabase(
+		$postID = $I->havePostInDatabase(
 			[
 				'post_type'    => $options['post_type'],
 				'post_title'   => $options['post_title'],
@@ -189,6 +189,12 @@ class KitRestrictContent extends \Codeception\Module
 				],
 			]
 		);
+
+		// Delete the restricted Posts cache, as the Page was inserted directly into the database,
+		// so the Plugin rebuilds it and permits subscribers to log in.
+		$I->dontHaveOptionInDatabase('_wp_convertkit_restrict_content_posts');
+
+		return $postID;
 	}
 
 	/**

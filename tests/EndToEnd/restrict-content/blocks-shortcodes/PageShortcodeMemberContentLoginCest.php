@@ -37,6 +37,14 @@ class PageShortcodeMemberContentLoginCest
 		$I->setupKitPluginNoDefaultForms($I);
 		$I->setupKitPluginResources($I);
 
+		// Restrict a Page, so Member Content is configured on the site and subscribers can log in.
+		$I->createRestrictedContentPage(
+			$I,
+			[
+				'restrict_content_setting' => 'product_' . $_ENV['CONVERTKIT_API_PRODUCT_ID'],
+			]
+		);
+
 		// Add a Page using the Classic Editor.
 		$I->addClassicEditorPage(
 			$I,
