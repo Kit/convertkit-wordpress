@@ -728,6 +728,13 @@ class ConvertKit_Output_Restrict_Content {
 			$this->get_url( $post_id )
 		);
 
+		// If the email address isn't a subscriber, return a random token instead of an error, so the site
+		// responds the same way whether or not the email address is subscribed. Verifying a code with
+		// this token fails, as it would for an incorrect code.
+		if ( is_wp_error( $token ) && (int) $token->get_error_data() === 404 ) {
+			$token = wp_generate_password( 32, false );
+		}
+
 		// Bail if an error occurred.
 		if ( is_wp_error( $token ) ) {
 			return $token;

@@ -72,11 +72,17 @@ class PageBlockMemberContentLoginCest
 		// Get the default Member Content settings, which define the expected text.
 		$settings = $I->getRestrictedContentDefaultSettings();
 
-		// Log in as a Kit subscriber who does not exist in Kit.
+		// Log in as an email address that isn't a Kit subscriber.
+		$url = $I->grabFromCurrentUrl();
 		$I->loginToRestrictContentWithEmail($I, 'fail@kit.com');
 
-		// Confirm an inline error message is displayed.
-		$I->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Confirm the subscriber code form displays, with no error, so the login doesn't disclose
+		// whether the email address is subscribed.
+		$I->seeRestrictContentSubscriberCode($I, $settings['email_check_heading'], $settings['email_check_text']);
+		$I->dontSeeElementInDOM('.convertkit-restrict-content-notice-error');
+
+		// Reload the Page.
+		$I->amOnPage($url);
 
 		// Confirm the Member Content heading is not displayed with the error.
 		$I->dontSee('Log in to read this post');
@@ -169,11 +175,17 @@ class PageBlockMemberContentLoginCest
 		// Get the default Member Content settings, which define the expected text.
 		$settings = $I->getRestrictedContentDefaultSettings();
 
-		// Log in as a Kit subscriber who does not exist in Kit.
+		// Log in as an email address that isn't a Kit subscriber.
+		$url = $I->grabFromCurrentUrl();
 		$I->loginToRestrictContentWithEmail($I, 'fail@kit.com');
 
-		// Confirm an inline error message is displayed.
-		$I->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Confirm the subscriber code form displays, with no error, so the login doesn't disclose
+		// whether the email address is subscribed.
+		$I->seeRestrictContentSubscriberCode($I, $settings['email_check_heading'], $settings['email_check_text']);
+		$I->dontSeeElementInDOM('.convertkit-restrict-content-notice-error');
+
+		// Reload the Page.
+		$I->amOnPage($url);
 
 		// Log in as a Kit subscriber.
 		$I->loginToRestrictContentWithEmail($I, $_ENV['CONVERTKIT_API_SUBSCRIBER_EMAIL']);
