@@ -423,6 +423,68 @@ class BlockFormBuilderTest extends WPTestCase
 	}
 
 	/**
+	 * Test that submissions are refused without a request to Kit once too many have been made
+	 * for an email address, regardless of case or whitespace.
+	 *
+	 * @since   3.5.6
+	 */
+	public function testSubmissionsLimitedPerEmail()
+	{
+		// Submit 5 times, each of which should subscribe.
+		foreach ( [ 'kit@example.com', 'KIT@example.com', ' kit@example.com ', 'Kit@Example.com', 'kit@example.com' ] as $email ) {
+			$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], changes: [ 'email' => $email ]);
+		}
+
+		// Confirm the 6th submission is refused without a request to Kit or a redirect.
+		$this->requests = [];
+		$this->redirect = '';
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], expect_redirect: false);
+		$this->assertCount(0, $this->requests);
+		$this->assertEquals('', $this->redirect);
+		$this->assertEquals('convertkit_block_form_builder_rate_limited', $this->block->error->get_error_code());
+		$this->assertEquals('Too many requests have been made for this email address. Please try again in 15 minutes.', $this->block->error->get_error_message());
+
+		// Confirm a different email address is not affected.
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], changes: [ 'email' => 'other@example.com' ]);
+		$this->assertNotEmpty($this->requests);
+	}
+
+	/**
+	 * Test that submissions failing validation, such as an invalid signature, don't count towards the limit.
+	 *
+	 * @since   3.5.6
+	 */
+	public function testInvalidSubmissionsNotLimited()
+	{
+		for ( $i = 0; $i < 6; $i++ ) {
+			$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], changes: [ 'signature' => null ], expect_redirect: false);
+		}
+
+		$this->assertEquals(0, ( new \ConvertKit_Rate_Limit('form_builder', 'kit@example.com', 5, HOUR_IN_SECONDS) )->attempts());
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID']);
+	}
+
+	/**
+	 * Test that the convertkit_block_form_builder_rate_limits filter changes the limit.
+	 *
+	 * @since   3.5.6
+	 */
+	public function testRateLimitsFilter()
+	{
+		add_filter(
+			'convertkit_block_form_builder_rate_limits',
+			function ( $limits ) {
+				$limits['submissions_per_email'] = 1;
+				return $limits;
+			}
+		);
+
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID']);
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], expect_redirect: false);
+		$this->assertEquals('convertkit_block_form_builder_rate_limited', $this->block->error->get_error_code());
+	}
+
+	/**
 	 * Submits the Form Builder block with the given Form, Tag and Sequence IDs, using the
 	 * hidden fields output by the block.
 	 *
