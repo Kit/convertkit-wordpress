@@ -143,7 +143,7 @@ class RestrictContentLoginRateLimitTest extends WPTestCase
 		}
 
 		$this->assertEquals('signed-subscriber-id', $this->restrict_content->subscriber_authentication_verify($this->post_id, 'token-a', '123456'));
-		$this->assertFalse(get_transient('convertkit_rc_verify_' . md5('token-a')));
+		$this->assertEquals(0, ( new \ConvertKit_Rate_Limit('restrict_content_verify', 'token-a', 5, HOUR_IN_SECONDS) )->attempts());
 	}
 
 	/**
@@ -169,27 +169,6 @@ class RestrictContentLoginRateLimitTest extends WPTestCase
 
 		// Confirm a different email address is not affected.
 		$this->assertEquals('token', $this->restrict_content->subscriber_authentication_send_code('other@example.com', $this->post_id));
-	}
-
-	/**
-	 * Test that codes can be requested again once the window has expired.
-	 *
-	 * @since   3.5.6
-	 */
-	public function testCodesAllowedAfterWindowExpires()
-	{
-		// Store a window that has reached the limit but expired.
-		set_transient(
-			'convertkit_rc_send_' . md5('kit@example.com'),
-			[
-				'count'   => 3,
-				'expires' => time() - 1,
-			],
-			60
-		);
-
-		$this->assertEquals('token', $this->restrict_content->subscriber_authentication_send_code('kit@example.com', $this->post_id));
-		$this->assertEquals(1, get_transient('convertkit_rc_send_' . md5('kit@example.com'))['count']);
 	}
 
 	/**

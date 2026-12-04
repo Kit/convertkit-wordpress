@@ -723,9 +723,9 @@ class ConvertKit_Output_Restrict_Content {
 	public function subscriber_authentication_send_code( $email, $post_id ) {
 
 		// Limit how many codes can be requested for this email address.
-		$limits = $this->get_rate_limits();
-		$key    = 'convertkit_rc_send_' . md5( strtolower( trim( $email ) ) );
-		if ( $this->rate_limit_exceeded( $key, $limits['codes_per_email'] ) ) {
+		$limits     = $this->get_rate_limits();
+		$rate_limit = new ConvertKit_Rate_Limit( 'restrict_content_send_code', strtolower( trim( $email ) ), $limits['codes_per_email'], $limits['codes_per_email_window'] );
+		if ( $rate_limit->exceeded() ) {
 			return new WP_Error(
 				'convertkit_restrict_content_rate_limited',
 				sprintf(
@@ -735,7 +735,7 @@ class ConvertKit_Output_Restrict_Content {
 				)
 			);
 		}
-		$this->record_attempt( $key, $limits['codes_per_email_window'] );
+		$rate_limit->hit();
 
 		// Send email to subscriber with a link to authenticate they have access to the email address submitted.
 		$token = $this->api->subscriber_authentication_send_code(
@@ -773,9 +773,9 @@ class ConvertKit_Output_Restrict_Content {
 	public function subscriber_authentication_verify( $post_id, $token, $subscriber_code ) {
 
 		// Stop checking codes for this token once too many incorrect codes have been entered.
-		$limits = $this->get_rate_limits();
-		$key    = 'convertkit_rc_verify_' . md5( $token );
-		if ( $this->rate_limit_exceeded( $key, $limits['verify_attempts_per_token'] ) ) {
+		$limits     = $this->get_rate_limits();
+		$rate_limit = new ConvertKit_Rate_Limit( 'restrict_content_verify', $token, $limits['verify_attempts_per_token'], $limits['verify_attempts_window'] );
+		if ( $rate_limit->exceeded() ) {
 			return new WP_Error(
 				'convertkit_restrict_content_rate_limited',
 				__( 'Too many incorrect codes have been entered. Please request a new code.', 'convertkit' )
@@ -787,12 +787,12 @@ class ConvertKit_Output_Restrict_Content {
 
 		// Record the failed attempt and bail if an error occurred.
 		if ( is_wp_error( $subscriber_id ) ) {
-			$this->record_attempt( $key, $limits['verify_attempts_window'] );
+			$rate_limit->hit();
 			return $subscriber_id;
 		}
 
 		// Reset the failed attempts for this token.
-		delete_transient( $key );
+		$rate_limit->reset();
 
 		// Store subscriber ID in cookie.
 		$this->store_subscriber_id_in_cookie( $subscriber_id );
@@ -836,48 +836,6 @@ class ConvertKit_Output_Restrict_Content {
 		$limits = apply_filters( 'convertkit_restrict_content_rate_limits', $defaults );
 
 		return wp_parse_args( $limits, $defaults );
-
-	}
-
-	/**
-	 * Returns whether the number of attempts stored in the given transient has reached the limit.
-	 *
-	 * @since   3.5.6
-	 *
-	 * @param   string $key    Transient key.
-	 * @param   int    $limit  Maximum number of attempts.
-	 * @return  bool
-	 */
-	private function rate_limit_exceeded( $key, $limit ) {
-
-		$attempts = get_transient( $key );
-
-		return is_array( $attempts ) && $attempts['count'] >= absint( $limit ) && $attempts['expires'] > time();
-
-	}
-
-	/**
-	 * Increments the number of attempts stored in the given transient, starting a new window if needed.
-	 *
-	 * @since   3.5.6
-	 *
-	 * @param   string $key    Transient key.
-	 * @param   int    $window Window length, in seconds.
-	 */
-	private function record_attempt( $key, $window ) {
-
-		$attempts = get_transient( $key );
-
-		// Start a new window if none exists or the previous one has expired.
-		if ( ! is_array( $attempts ) || $attempts['expires'] <= time() ) {
-			$attempts = array(
-				'count'   => 0,
-				'expires' => time() + absint( $window ),
-			);
-		}
-
-		++$attempts['count'];
-		set_transient( $key, $attempts, max( 1, $attempts['expires'] - time() ) );
 
 	}
 
