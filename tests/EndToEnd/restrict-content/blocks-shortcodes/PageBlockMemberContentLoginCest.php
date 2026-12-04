@@ -37,6 +37,14 @@ class PageBlockMemberContentLoginCest
 		$I->setupKitPluginNoDefaultForms($I);
 		$I->setupKitPluginResources($I);
 
+		// Restrict a Page, so Member Content is configured on the site and subscribers can log in.
+		$I->createRestrictedContentPage(
+			$I,
+			[
+				'restrict_content_setting' => 'product_' . $_ENV['CONVERTKIT_API_PRODUCT_ID'],
+			]
+		);
+
 		// Add a Page using the Gutenberg editor.
 		$I->addGutenbergPage(
 			$I,
@@ -113,6 +121,50 @@ class PageBlockMemberContentLoginCest
 	}
 
 	/**
+	 * Test that the Member Content Login block's login is refused, without sending a code,
+	 * when no Pages or Posts are restricted on the site.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testMemberContentLoginBlockWhenNoMemberContent(EndToEndTester $I)
+	{
+		// Setup Plugin and Resources.
+		$I->setupKitPluginNoDefaultForms($I);
+		$I->setupKitPluginResources($I);
+
+		// Add a Page using the Gutenberg editor.
+		$I->addGutenbergPage(
+			$I,
+			title: 'Kit: Page: Member Content Login: Block: No Member Content'
+		);
+
+		// Configure metabox's Form setting = None, ensuring we only test the block in Gutenberg.
+		$I->configurePluginSidebarSettings(
+			$I,
+			form: 'None'
+		);
+
+		// Add block to Page.
+		$I->addGutenbergBlock(
+			$I,
+			blockName: 'Kit Member Content Login',
+			blockProgrammaticName: 'convertkit-login'
+		);
+
+		// Publish and view the Page on the frontend site.
+		$I->publishAndViewGutenbergPage($I);
+
+		// Log in as a Kit subscriber.
+		$I->loginToRestrictContentWithEmail($I, $_ENV['CONVERTKIT_API_SUBSCRIBER_EMAIL']);
+
+		// Confirm an inline error message is displayed, and no code was requested from Kit.
+		$I->seeRestrictContentError($I, 'Member Content is not available on this site.');
+		$I->assertCount(0, $I->grabKitAPIRequests($I, 'POST', 'wordpress/subscriber_authentication/send_code'));
+	}
+
+	/**
 	 * Test the Member Content Login block's login flow when Cloudflare Turnstile is enabled,
 	 * entering an invalid email address and then a valid email address.
 	 *
@@ -136,6 +188,14 @@ class PageBlockMemberContentLoginCest
 			]
 		);
 		$I->setupKitPluginResources($I);
+
+		// Restrict a Page, so Member Content is configured on the site and subscribers can log in.
+		$I->createRestrictedContentPage(
+			$I,
+			[
+				'restrict_content_setting' => 'product_' . $_ENV['CONVERTKIT_API_PRODUCT_ID'],
+			]
+		);
 
 		// Add a Page using the Gutenberg editor.
 		$I->addGutenbergPage(
