@@ -72,11 +72,17 @@ class PageBlockMemberContentLoginCest
 		// Get the default Member Content settings, which define the expected text.
 		$settings = $I->getRestrictedContentDefaultSettings();
 
-		// Log in as a Kit subscriber who does not exist in Kit.
+		// Log in as an email address that isn't a Kit subscriber.
+		$url = $I->grabFromCurrentUrl();
 		$I->loginToRestrictContentWithEmail($I, 'fail@kit.com');
 
-		// Confirm an inline error message is displayed.
-		$I->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Confirm the subscriber code form displays, with no error, so the login doesn't disclose
+		// whether the email address is subscribed.
+		$I->seeRestrictContentSubscriberCode($I, $settings['email_check_heading'], $settings['email_check_text']);
+		$I->dontSeeElementInDOM('.convertkit-restrict-content-notice-error');
+
+		// Reload the Page.
+		$I->amOnPage($url);
 
 		// Confirm the Member Content heading is not displayed with the error.
 		$I->dontSee('Log in to read this post');
@@ -164,16 +170,29 @@ class PageBlockMemberContentLoginCest
 		$I->seeNumberOfElementsInDOM('script[src="https://challenges.cloudflare.com/turnstile/v0/api.js"]', 1);
 
 		// Record the Turnstile token sent with each login request.
-		$I->executeJS('window.convertKitTestTokens = []; const convertKitTestFetch = window.fetch; window.fetch = function(url, options) { if (options && typeof options.body === "string" && options.body.indexOf("spam_protection_response") !== -1) { window.convertKitTestTokens.push(JSON.parse(options.body).spam_protection_response); } return convertKitTestFetch.apply(this, arguments); };');
+		$recordTokens = 'window.convertKitTestTokens = []; const convertKitTestFetch = window.fetch; window.fetch = function(url, options) { if (options && typeof options.body === "string" && options.body.indexOf("spam_protection_response") !== -1) { window.convertKitTestTokens.push(JSON.parse(options.body).spam_protection_response); } return convertKitTestFetch.apply(this, arguments); };';
+		$I->executeJS($recordTokens);
 
 		// Get the default Member Content settings, which define the expected text.
 		$settings = $I->getRestrictedContentDefaultSettings();
 
-		// Log in as a Kit subscriber who does not exist in Kit.
+		// Log in as an email address that isn't a Kit subscriber.
+		$url = $I->grabFromCurrentUrl();
 		$I->loginToRestrictContentWithEmail($I, 'fail@kit.com');
 
-		// Confirm an inline error message is displayed.
-		$I->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Confirm the subscriber code form displays, with no error, so the login doesn't disclose
+		// whether the email address is subscribed.
+		$I->seeRestrictContentSubscriberCode($I, $settings['email_check_heading'], $settings['email_check_text']);
+		$I->dontSeeElementInDOM('.convertkit-restrict-content-notice-error');
+
+		// Confirm a Turnstile token was sent with the login request.
+		$tokens = $I->executeJS('return window.convertKitTestTokens;');
+		$I->assertCount(1, $tokens);
+		$I->assertNotEmpty($tokens[0]);
+
+		// Reload the Page, recording tokens again as reloading clears them.
+		$I->amOnPage($url);
+		$I->executeJS($recordTokens);
 
 		// Log in as a Kit subscriber.
 		$I->loginToRestrictContentWithEmail($I, $_ENV['CONVERTKIT_API_SUBSCRIBER_EMAIL']);
@@ -181,11 +200,10 @@ class PageBlockMemberContentLoginCest
 		// Confirm that the subscriber code form displays.
 		$I->seeRestrictContentSubscriberCode($I, $settings['email_check_heading'], $settings['email_check_text']);
 
-		// Confirm a Turnstile token was sent with each login request.
+		// Confirm a Turnstile token was sent with the login request.
 		$tokens = $I->executeJS('return window.convertKitTestTokens;');
-		$I->assertCount(2, $tokens);
+		$I->assertCount(1, $tokens);
 		$I->assertNotEmpty($tokens[0]);
-		$I->assertNotEmpty($tokens[1]);
 	}
 
 	/**

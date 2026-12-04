@@ -246,8 +246,8 @@ class MCPSettingsRestrictContentTest extends WPTestCase
 				'email_button_label'     => 'Log in',
 				'email_heading'          => 'Log in to read this post',
 				'email_description_text' => 'We\'ll email you a magic code to log you in.',
-				'email_check_heading'    => 'We just emailed you a log in code',
-				'email_check_text'       => 'Enter the code below to finish logging in',
+				'email_check_heading'    => 'Check your email for a log in code',
+				'email_check_text'       => 'If this email address is subscribed, enter the code we emailed you below to finish logging in',
 				'container_css_classes'  => '',
 			]
 		);
