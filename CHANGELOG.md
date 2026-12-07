@@ -1,3 +1,13 @@
+### 3.5.6 2026-12-07
+* Added: Member Content: Limit log in code requests to 3 per email address every 15 minutes, and incorrect codes to 5 per log in code
+* Added: Form Builder: Limit submissions to 5 per email address every 15 minutes
+* Fix: Member Content: Respond the same way whether or not the email address is a subscriber when logging in
+* Fix: Member Content: Refuse logins when no Pages or Posts are restricted
+* Fix: Tags: Identify subscribers who arrive from a Kit email link on a Page without a Tag setting
+* Fix: Remove the `sh_kit` parameter from the URL, as with `ck_subscriber_id`
+* Fix: Form Builder: Cloudflare Turnstile: Submit with one click when the Plugin's JS is delayed
+* Fix: Divi: Include the stylesheet for the Divi Builder Plugin
+
 ### 3.5.5 2026-12-02
 * Fix: Member Content: Tag subscribers once they verify their email address, not when they enter it
 * Fix: Member Content: Sanitize the token and subscriber code when verifying a subscriber

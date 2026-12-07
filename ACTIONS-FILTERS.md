@@ -123,6 +123,10 @@
 						<td><a href="#convertkit_block_form_builder_render"><code>convertkit_block_form_builder_render</code></a></td>
 						<td>Filter the block's content immediately before it is output.</td>
 					</tr><tr>
+						<td>&nbsp;</td>
+						<td><a href="#convertkit_block_form_builder_rate_limits"><code>convertkit_block_form_builder_rate_limits</code></a></td>
+						<td>Define the rate limits for Form Builder submissions.</td>
+					</tr><tr>
 						<td colspan="3">includes/blocks/class-convertkit-block-form.php</td>
 					</tr><tr>
 						<td>&nbsp;</td>
@@ -232,6 +236,14 @@
 						<td>The default settings, used when WishList's Settings haven't been saved e.g. on a new installation or when the WishList Plugin has just been activated for the first time.</td>
 					</tr><tr>
 						<td colspan="3">includes/class-convertkit-output-restrict-content.php</td>
+					</tr><tr>
+						<td>&nbsp;</td>
+						<td><a href="#convertkit_restrict_content_enabled"><code>convertkit_restrict_content_enabled</code></a></td>
+						<td>Whether Member Content is configured on this site, permitting subscribers to log in. Return true if Posts are restricted programmatically e.g. using the `convertkit_output_restrict_content_get_resource_type` filter.</td>
+					</tr><tr>
+						<td>&nbsp;</td>
+						<td><a href="#convertkit_restrict_content_rate_limits"><code>convertkit_restrict_content_rate_limits</code></a></td>
+						<td>Define the rate limits for Member Content logins.</td>
 					</tr><tr>
 						<td>&nbsp;</td>
 						<td><a href="#convertkit_output_restrict_content_content_preview"><code>convertkit_output_restrict_content_content_preview</code></a></td>
@@ -993,7 +1005,7 @@ add_filter( 'convertkit_block_broadcasts_build_html_list_item', function( $html,
 </pre>
 <h3 id="convertkit_block_form_builder_render">
 						convertkit_block_form_builder_render
-						<code>includes/blocks/class-convertkit-block-form-builder.php::801</code>
+						<code>includes/blocks/class-convertkit-block-form-builder.php::817</code>
 					</h3><h4>Overview</h4>
 						<p>Filter the block's content immediately before it is output.</p><h4>Parameters</h4>
 					<table>
@@ -1021,6 +1033,33 @@ add_filter( 'convertkit_block_form_builder_render', function( $html, $atts ) {
 	// Return value
 	return $html;
 }, 10, 2 );
+</pre>
+<h3 id="convertkit_block_form_builder_rate_limits">
+						convertkit_block_form_builder_rate_limits
+						<code>includes/blocks/class-convertkit-block-form-builder.php::1125</code>
+					</h3><h4>Overview</h4>
+						<p>Define the rate limits for Form Builder submissions.</p><h4>Parameters</h4>
+					<table>
+						<thead>
+							<tr>
+								<th>Parameter</th>
+								<th>Type</th>
+								<th>Description</th>
+							</tr>
+						</thead>
+						<tbody><tr>
+							<td>$limits</td>
+							<td>array</td>
+							<td>Rate limits.</td>
+						</tr>
+						</tbody>
+					</table><h4>Usage</h4>
+<pre>
+add_filter( 'convertkit_block_form_builder_rate_limits', function( $defaults ) {
+	// ... your code here
+	// Return value
+	return $defaults;
+}, 10, 1 );
 </pre>
 <h3 id="convertkit_block_form_render">
 						convertkit_block_form_render
@@ -1575,9 +1614,63 @@ add_filter( 'convertkit_wishlist_settings_get_defaults', function( $defaults ) {
 	return $defaults;
 }, 10, 1 );
 </pre>
+<h3 id="convertkit_restrict_content_enabled">
+						convertkit_restrict_content_enabled
+						<code>includes/class-convertkit-output-restrict-content.php::749</code>
+					</h3><h4>Overview</h4>
+						<p>Whether Member Content is configured on this site, permitting subscribers to log in. Return true if Posts are restricted programmatically e.g. using the `convertkit_output_restrict_content_get_resource_type` filter.</p><h4>Parameters</h4>
+					<table>
+						<thead>
+							<tr>
+								<th>Parameter</th>
+								<th>Type</th>
+								<th>Description</th>
+							</tr>
+						</thead>
+						<tbody><tr>
+							<td>$enabled</td>
+							<td>bool</td>
+							<td>Member Content is configured.</td>
+						</tr>
+						</tbody>
+					</table><h4>Usage</h4>
+<pre>
+add_filter( 'convertkit_restrict_content_enabled', function( $enabled ) {
+	// ... your code here
+	// Return value
+	return $enabled;
+}, 10, 1 );
+</pre>
+<h3 id="convertkit_restrict_content_rate_limits">
+						convertkit_restrict_content_rate_limits
+						<code>includes/class-convertkit-output-restrict-content.php::909</code>
+					</h3><h4>Overview</h4>
+						<p>Define the rate limits for Member Content logins.</p><h4>Parameters</h4>
+					<table>
+						<thead>
+							<tr>
+								<th>Parameter</th>
+								<th>Type</th>
+								<th>Description</th>
+							</tr>
+						</thead>
+						<tbody><tr>
+							<td>$limits</td>
+							<td>array</td>
+							<td>Rate limits.</td>
+						</tr>
+						</tbody>
+					</table><h4>Usage</h4>
+<pre>
+add_filter( 'convertkit_restrict_content_rate_limits', function( $defaults ) {
+	// ... your code here
+	// Return value
+	return $defaults;
+}, 10, 1 );
+</pre>
 <h3 id="convertkit_output_restrict_content_content_preview">
 						convertkit_output_restrict_content_content_preview
-						<code>includes/class-convertkit-output-restrict-content.php::2204</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2336</code>
 					</h3><h4>Overview</h4>
 						<p>Define the output for the content preview when the visitor is not an authenticated subscriber.</p><h4>Parameters</h4>
 					<table>
@@ -1608,7 +1701,7 @@ add_filter( 'convertkit_output_restrict_content_content_preview', function( $con
 </pre>
 <h3 id="convertkit_output_restrict_content_get_resource_type">
 						convertkit_output_restrict_content_get_resource_type
-						<code>includes/class-convertkit-output-restrict-content.php::1941</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2073</code>
 					</h3><h4>Overview</h4>
 						<p>Define the ConvertKit Resource Type that the visitor must be subscribed against to access this content, overriding the Post setting. Return false or an empty string to not restrict content.</p><h4>Parameters</h4>
 					<table>
@@ -1639,7 +1732,7 @@ add_filter( 'convertkit_output_restrict_content_get_resource_type', function( $r
 </pre>
 <h3 id="convertkit_output_restrict_content_get_resource_id">
 						convertkit_output_restrict_content_get_resource_id
-						<code>includes/class-convertkit-output-restrict-content.php::1979</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2111</code>
 					</h3><h4>Overview</h4>
 						<p>Define the ConvertKit Resource ID that the visitor must be subscribed against to access this content, overriding the Post setting. Return 0 to not restrict content.</p><h4>Parameters</h4>
 					<table>
@@ -1670,7 +1763,7 @@ add_filter( 'convertkit_output_restrict_content_get_resource_id', function( $res
 </pre>
 <h3 id="convertkit_output_restrict_content_call_to_action">
 						convertkit_output_restrict_content_call_to_action
-						<code>includes/class-convertkit-output-restrict-content.php::2218</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2350</code>
 					</h3><h4>Overview</h4>
 						<p>Define the output for the call to action, displayed below the content preview, when the visitor is not an authenticated subscriber.</p><h4>Parameters</h4>
 					<table>
@@ -1701,7 +1794,7 @@ add_filter( 'convertkit_output_restrict_content_call_to_action', function( $call
 </pre>
 <h3 id="convertkit_output_restrict_content_container_css_classes">
 						convertkit_output_restrict_content_container_css_classes
-						<code>includes/class-convertkit-output-restrict-content.php::2231</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2363</code>
 					</h3><h4>Overview</h4>
 						<p>Define the container CSS classes to wrap the content preview and call to action within.</p><h4>Parameters</h4>
 					<table>
@@ -1732,7 +1825,7 @@ add_filter( 'convertkit_output_restrict_content_container_css_classes', function
 </pre>
 <h3 id="convertkit_output_restrict_content_is_crawler_permitted_user_agent_ip_ranges">
 						convertkit_output_restrict_content_is_crawler_permitted_user_agent_ip_ranges
-						<code>includes/class-convertkit-output-restrict-content.php::2948</code>
+						<code>includes/class-convertkit-output-restrict-content.php::3080</code>
 					</h3><h4>Overview</h4>
 						<p>Define the permitted user agents and their IP address ranges that can bypass Restrict Content to index content for search engines.</p><h4>Parameters</h4>
 					<table>
@@ -1999,7 +2092,7 @@ add_filter( 'convertkit_resource_forms_output_script', function( $script ) {
 </pre>
 <h3 id="convertkit_subscriber_allow_unverified_id">
 						convertkit_subscriber_allow_unverified_id
-						<code>includes/class-convertkit-subscriber.php::275</code>
+						<code>includes/class-convertkit-subscriber.php::348</code>
 					</h3><h4>Overview</h4>
 						<p>Whether to use a numeric subscriber ID that couldn't be verified, either from a request without a matching `sh_kit` parameter, or from a cookie without a valid signature.</p><h4>Parameters</h4>
 					<table>
@@ -2800,7 +2893,7 @@ do_action( 'convertkit_gutenberg_enqueue_styles_editor_and_frontend', function( 
 </pre>
 <h3 id="convertkit_restrict_content_register_content_filter">
 						convertkit_restrict_content_register_content_filter
-						<code>includes/class-convertkit-output-restrict-content.php::845</code>
+						<code>includes/class-convertkit-output-restrict-content.php::977</code>
 					</h3><h4>Parameters</h4>
 					<table>
 						<thead>
