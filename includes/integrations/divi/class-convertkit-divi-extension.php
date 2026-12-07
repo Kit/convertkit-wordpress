@@ -51,6 +51,9 @@ class ConvertKit_Divi_Extension extends DiviExtension {
 	 */
 	public function __construct( $name = 'convertkit-divi', $args = array() ) {
 
+		// Use the Plugin's version, so browsers load updated scripts and styles.
+		$this->version = CONVERTKIT_PLUGIN_VERSION;
+
 		$this->plugin_dir     = CONVERTKIT_PLUGIN_PATH . '/includes/integrations/divi/';
 		$this->plugin_dir_url = CONVERTKIT_PLUGIN_URL . 'includes/integrations/divi/';
 

@@ -37,6 +37,14 @@ class PageBlockMemberContentLoginCest
 		$I->setupKitPluginNoDefaultForms($I);
 		$I->setupKitPluginResources($I);
 
+		// Restrict a Page, so Member Content is configured on the site and subscribers can log in.
+		$I->createRestrictedContentPage(
+			$I,
+			[
+				'restrict_content_setting' => 'product_' . $_ENV['CONVERTKIT_API_PRODUCT_ID'],
+			]
+		);
+
 		// Add a Page using the Gutenberg editor.
 		$I->addGutenbergPage(
 			$I,
@@ -72,11 +80,17 @@ class PageBlockMemberContentLoginCest
 		// Get the default Member Content settings, which define the expected text.
 		$settings = $I->getRestrictedContentDefaultSettings();
 
-		// Log in as a Kit subscriber who does not exist in Kit.
+		// Log in as an email address that isn't a Kit subscriber.
+		$url = $I->grabFromCurrentUrl();
 		$I->loginToRestrictContentWithEmail($I, 'fail@kit.com');
 
-		// Confirm an inline error message is displayed.
-		$I->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Confirm the subscriber code form displays, with no error, so the login doesn't disclose
+		// whether the email address is subscribed.
+		$I->seeRestrictContentSubscriberCode($I, $settings['email_check_heading'], $settings['email_check_text']);
+		$I->dontSeeElementInDOM('.convertkit-restrict-content-notice-error');
+
+		// Reload the Page.
+		$I->amOnPage($url);
 
 		// Confirm the Member Content heading is not displayed with the error.
 		$I->dontSee('Log in to read this post');
@@ -113,6 +127,50 @@ class PageBlockMemberContentLoginCest
 	}
 
 	/**
+	 * Test that the Member Content Login block's login is refused, without sending a code,
+	 * when no Pages or Posts are restricted on the site.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testMemberContentLoginBlockWhenNoMemberContent(EndToEndTester $I)
+	{
+		// Setup Plugin and Resources.
+		$I->setupKitPluginNoDefaultForms($I);
+		$I->setupKitPluginResources($I);
+
+		// Add a Page using the Gutenberg editor.
+		$I->addGutenbergPage(
+			$I,
+			title: 'Kit: Page: Member Content Login: Block: No Member Content'
+		);
+
+		// Configure metabox's Form setting = None, ensuring we only test the block in Gutenberg.
+		$I->configurePluginSidebarSettings(
+			$I,
+			form: 'None'
+		);
+
+		// Add block to Page.
+		$I->addGutenbergBlock(
+			$I,
+			blockName: 'Kit Member Content Login',
+			blockProgrammaticName: 'convertkit-login'
+		);
+
+		// Publish and view the Page on the frontend site.
+		$I->publishAndViewGutenbergPage($I);
+
+		// Log in as a Kit subscriber.
+		$I->loginToRestrictContentWithEmail($I, $_ENV['CONVERTKIT_API_SUBSCRIBER_EMAIL']);
+
+		// Confirm an inline error message is displayed, and no code was requested from Kit.
+		$I->seeRestrictContentError($I, 'Member Content is not available on this site.');
+		$I->assertCount(0, $I->grabKitAPIRequests($I, 'POST', 'wordpress/subscriber_authentication/send_code'));
+	}
+
+	/**
 	 * Test the Member Content Login block's login flow when Cloudflare Turnstile is enabled,
 	 * entering an invalid email address and then a valid email address.
 	 *
@@ -136,6 +194,14 @@ class PageBlockMemberContentLoginCest
 			]
 		);
 		$I->setupKitPluginResources($I);
+
+		// Restrict a Page, so Member Content is configured on the site and subscribers can log in.
+		$I->createRestrictedContentPage(
+			$I,
+			[
+				'restrict_content_setting' => 'product_' . $_ENV['CONVERTKIT_API_PRODUCT_ID'],
+			]
+		);
 
 		// Add a Page using the Gutenberg editor.
 		$I->addGutenbergPage(
@@ -164,16 +230,29 @@ class PageBlockMemberContentLoginCest
 		$I->seeNumberOfElementsInDOM('script[src="https://challenges.cloudflare.com/turnstile/v0/api.js"]', 1);
 
 		// Record the Turnstile token sent with each login request.
-		$I->executeJS('window.convertKitTestTokens = []; const convertKitTestFetch = window.fetch; window.fetch = function(url, options) { if (options && typeof options.body === "string" && options.body.indexOf("spam_protection_response") !== -1) { window.convertKitTestTokens.push(JSON.parse(options.body).spam_protection_response); } return convertKitTestFetch.apply(this, arguments); };');
+		$recordTokens = 'window.convertKitTestTokens = []; const convertKitTestFetch = window.fetch; window.fetch = function(url, options) { if (options && typeof options.body === "string" && options.body.indexOf("spam_protection_response") !== -1) { window.convertKitTestTokens.push(JSON.parse(options.body).spam_protection_response); } return convertKitTestFetch.apply(this, arguments); };';
+		$I->executeJS($recordTokens);
 
 		// Get the default Member Content settings, which define the expected text.
 		$settings = $I->getRestrictedContentDefaultSettings();
 
-		// Log in as a Kit subscriber who does not exist in Kit.
+		// Log in as an email address that isn't a Kit subscriber.
+		$url = $I->grabFromCurrentUrl();
 		$I->loginToRestrictContentWithEmail($I, 'fail@kit.com');
 
-		// Confirm an inline error message is displayed.
-		$I->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Confirm the subscriber code form displays, with no error, so the login doesn't disclose
+		// whether the email address is subscribed.
+		$I->seeRestrictContentSubscriberCode($I, $settings['email_check_heading'], $settings['email_check_text']);
+		$I->dontSeeElementInDOM('.convertkit-restrict-content-notice-error');
+
+		// Confirm a Turnstile token was sent with the login request.
+		$tokens = $I->executeJS('return window.convertKitTestTokens;');
+		$I->assertCount(1, $tokens);
+		$I->assertNotEmpty($tokens[0]);
+
+		// Reload the Page, recording tokens again as reloading clears them.
+		$I->amOnPage($url);
+		$I->executeJS($recordTokens);
 
 		// Log in as a Kit subscriber.
 		$I->loginToRestrictContentWithEmail($I, $_ENV['CONVERTKIT_API_SUBSCRIBER_EMAIL']);
@@ -181,11 +260,10 @@ class PageBlockMemberContentLoginCest
 		// Confirm that the subscriber code form displays.
 		$I->seeRestrictContentSubscriberCode($I, $settings['email_check_heading'], $settings['email_check_text']);
 
-		// Confirm a Turnstile token was sent with each login request.
+		// Confirm a Turnstile token was sent with the login request.
 		$tokens = $I->executeJS('return window.convertKitTestTokens;');
-		$I->assertCount(2, $tokens);
+		$I->assertCount(1, $tokens);
 		$I->assertNotEmpty($tokens[0]);
-		$I->assertNotEmpty($tokens[1]);
 	}
 
 	/**

@@ -94,8 +94,8 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 	 */
 	public function testRestrictContentSubscriberAuthenticationForm()
 	{
-		// Create a Post.
-		$post_id = static::factory()->post->create( [ 'post_title' => 'Test Post' ] );
+		// Create a restricted Post, so Member Content is configured on the site and subscribers can log in.
+		$post_id = $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' );
 
 		// Build request.
 		$request = new \WP_REST_Request( 'POST', '/kit/v1/restrict-content/subscriber-authentication' );
@@ -130,8 +130,8 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 	 */
 	public function testRestrictContentSubscriberAuthenticationFormInvalidEmail()
 	{
-		// Create a Post.
-		$post_id = static::factory()->post->create( [ 'post_title' => 'Test Post' ] );
+		// Create a restricted Post, so Member Content is configured on the site and subscribers can log in.
+		$post_id = $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' );
 
 		// Build request.
 		$request = new \WP_REST_Request( 'POST', '/kit/v1/restrict-content/subscriber-authentication' );
@@ -151,10 +151,11 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 		// Assert response is successful.
 		$this->assertSame( 200, $response->get_status() );
 
-		// Assert response data has the expected keys and data.
+		// Assert response data is the same as for a subscriber, so the response can't be used to check
+		// whether an email address is subscribed.
 		$data = $response->get_data();
 		$this->assertIsArray( $data );
-		$this->assertFalse( $data['success'] );
+		$this->assertTrue( $data['success'] );
 		$this->assertArrayHasKey( 'data', $data );
 	}
 
@@ -166,8 +167,8 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 	 */
 	public function testRestrictContentSubscriberAuthenticationTag()
 	{
-		// Create a Post.
-		$post_id = static::factory()->post->create( [ 'post_title' => 'Test Post' ] );
+		// Create a restricted Post, so Member Content is configured on the site and subscribers can log in.
+		$post_id = $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' );
 
 		// Build request.
 		$request = new \WP_REST_Request( 'POST', '/kit/v1/restrict-content/subscriber-authentication' );
@@ -202,8 +203,8 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 	 */
 	public function testRestrictContentSubscriberAuthenticationTagInvalidEmail()
 	{
-		// Create a Post.
-		$post_id = static::factory()->post->create( [ 'post_title' => 'Test Post' ] );
+		// Create a restricted Post, so Member Content is configured on the site and subscribers can log in.
+		$post_id = $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' );
 
 		// Build request.
 		$request = new \WP_REST_Request( 'POST', '/kit/v1/restrict-content/subscriber-authentication' );
@@ -223,10 +224,11 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 		// Assert response is successful.
 		$this->assertSame( 200, $response->get_status() );
 
-		// Assert response data has the expected keys and data.
+		// Assert response data is the same as for a subscriber, so the response can't be used to check
+		// whether an email address is subscribed.
 		$data = $response->get_data();
 		$this->assertIsArray( $data );
-		$this->assertFalse( $data['success'] );
+		$this->assertTrue( $data['success'] );
 		$this->assertArrayHasKey( 'data', $data );
 	}
 
@@ -238,8 +240,8 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 	 */
 	public function testRestrictContentSubscriberAuthenticationProduct()
 	{
-		// Create a Post.
-		$post_id = static::factory()->post->create( [ 'post_title' => 'Test Post' ] );
+		// Create a restricted Post, so Member Content is configured on the site and subscribers can log in.
+		$post_id = $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' );
 
 		// Build request.
 		$request = new \WP_REST_Request( 'POST', '/kit/v1/restrict-content/subscriber-authentication' );
@@ -274,8 +276,8 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 	 */
 	public function testRestrictContentSubscriberAuthenticationProductInvalidEmail()
 	{
-		// Create a Post.
-		$post_id = static::factory()->post->create( [ 'post_title' => 'Test Post' ] );
+		// Create a restricted Post, so Member Content is configured on the site and subscribers can log in.
+		$post_id = $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' );
 
 		// Build request.
 		$request = new \WP_REST_Request( 'POST', '/kit/v1/restrict-content/subscriber-authentication' );
@@ -295,10 +297,11 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 		// Assert response is successful.
 		$this->assertSame( 200, $response->get_status() );
 
-		// Assert response data has the expected keys and data.
+		// Assert response data is the same as for a subscriber, so the response can't be used to check
+		// whether an email address is subscribed.
 		$data = $response->get_data();
 		$this->assertIsArray( $data );
-		$this->assertFalse( $data['success'] );
+		$this->assertTrue( $data['success'] );
 		$this->assertArrayHasKey( 'data', $data );
 	}
 

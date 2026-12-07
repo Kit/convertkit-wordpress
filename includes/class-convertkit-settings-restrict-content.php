@@ -262,8 +262,8 @@ class ConvertKit_Settings_Restrict_Content {
 			'email_button_label'     => __( 'Log in', 'convertkit' ),
 			'email_heading'          => __( 'Log in to read this post', 'convertkit' ),
 			'email_description_text' => __( 'We\'ll email you a magic code to log you in without a password.', 'convertkit' ),
-			'email_check_heading'    => __( 'We just emailed you a log in code', 'convertkit' ),
-			'email_check_text'       => __( 'Enter the code below to finish logging in', 'convertkit' ),
+			'email_check_heading'    => __( 'Check your email for a log in code', 'convertkit' ),
+			'email_check_text'       => __( 'If this email address is subscribed, enter the code we emailed you below to finish logging in', 'convertkit' ),
 			'container_css_classes'  => '',
 		);
 

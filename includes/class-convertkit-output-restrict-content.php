@@ -711,6 +711,63 @@ class ConvertKit_Output_Restrict_Content {
 	}
 
 	/**
+	 * Returns whether Member Content is configured on this site, meaning at least one published
+	 * Page, Post or Custom Post Type is restricted by a Kit Form, Tag or Product.
+	 *
+	 * Subscribers can only log in when this is true, so sites without Member Content can't be used
+	 * to send login codes to, or verify codes for, a creator's subscribers.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @return  bool
+	 */
+	public function member_content_enabled() {
+
+		$enabled = true;
+
+		$restrict_content_cache = WP_ConvertKit()->get_class( 'restrict_content_cache' );
+		if ( $restrict_content_cache ) {
+			$enabled = count( $restrict_content_cache->get_post_ids() ) > 0;
+
+			// If no restricted Posts are cached, rebuild the cache at most once an hour, in case Posts were
+			// restricted without the cache being updated e.g. by a database import.
+			if ( ! $enabled && get_transient( 'convertkit_restrict_content_cache_rebuilt' ) === false ) {
+				set_transient( 'convertkit_restrict_content_cache_rebuilt', 1, HOUR_IN_SECONDS );
+				$enabled = count( $restrict_content_cache->rebuild() ) > 0;
+			}
+		}
+
+		/**
+		 * Whether Member Content is configured on this site, permitting subscribers to log in.
+		 *
+		 * Return true if Posts are restricted programmatically e.g. using the
+		 * `convertkit_output_restrict_content_get_resource_type` filter.
+		 *
+		 * @since   3.5.6
+		 *
+		 * @param   bool    $enabled    Member Content is configured.
+		 */
+		return (bool) apply_filters( 'convertkit_restrict_content_enabled', $enabled );
+
+	}
+
+	/**
+	 * Returns the error when a subscriber tries to log in on a site without Member Content.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @return  WP_Error
+	 */
+	private function member_content_not_enabled_error() {
+
+		return new WP_Error(
+			'convertkit_restrict_content_not_enabled',
+			__( 'Member Content is not available on this site.', 'convertkit' )
+		);
+
+	}
+
+	/**
 	 * Sends an email to the subscriber with a code and link to authenticate they have access to the email address submitted.
 	 *
 	 * @since   3.1.0
@@ -722,11 +779,38 @@ class ConvertKit_Output_Restrict_Content {
 	 */
 	public function subscriber_authentication_send_code( $email, $post_id ) {
 
+		// Bail if Member Content isn't configured on this site, so the login can't be used to send codes.
+		if ( ! $this->member_content_enabled() ) {
+			return $this->member_content_not_enabled_error();
+		}
+
+		// Limit how many codes can be requested for this email address.
+		$limits     = $this->get_rate_limits();
+		$rate_limit = new ConvertKit_Rate_Limit( 'restrict_content_send_code', strtolower( trim( $email ) ), $limits['codes_per_email'], $limits['codes_per_email_window'] );
+		if ( $rate_limit->exceeded() ) {
+			return new WP_Error(
+				'convertkit_restrict_content_rate_limited',
+				sprintf(
+					/* translators: Number of minutes */
+					__( 'Too many log in codes have been requested for this email address. Please try again in %s minutes.', 'convertkit' ),
+					ceil( $limits['codes_per_email_window'] / MINUTE_IN_SECONDS )
+				)
+			);
+		}
+		$rate_limit->hit();
+
 		// Send email to subscriber with a link to authenticate they have access to the email address submitted.
 		$token = $this->api->subscriber_authentication_send_code(
 			$email,
 			$this->get_url( $post_id )
 		);
+
+		// If the email address isn't a subscriber, return a random token instead of an error, so the site
+		// responds the same way whether or not the email address is subscribed. Verifying a code with
+		// this token fails, as it would for an incorrect code.
+		if ( is_wp_error( $token ) && (int) $token->get_error_data() === 404 ) {
+			$token = wp_generate_password( 32, false );
+		}
 
 		// Bail if an error occurred.
 		if ( is_wp_error( $token ) ) {
@@ -757,13 +841,32 @@ class ConvertKit_Output_Restrict_Content {
 	 */
 	public function subscriber_authentication_verify( $post_id, $token, $subscriber_code ) {
 
+		// Bail if Member Content isn't configured on this site, so the login can't be used to verify codes.
+		if ( ! $this->member_content_enabled() ) {
+			return $this->member_content_not_enabled_error();
+		}
+
+		// Stop checking codes for this token once too many incorrect codes have been entered.
+		$limits     = $this->get_rate_limits();
+		$rate_limit = new ConvertKit_Rate_Limit( 'restrict_content_verify', $token, $limits['verify_attempts_per_token'], $limits['verify_attempts_window'] );
+		if ( $rate_limit->exceeded() ) {
+			return new WP_Error(
+				'convertkit_restrict_content_rate_limited',
+				__( 'Too many incorrect codes have been entered. Please request a new code.', 'convertkit' )
+			);
+		}
+
 		// Verify the token and subscriber code.
 		$subscriber_id = $this->api->subscriber_authentication_verify( $token, $subscriber_code );
 
-		// Bail if an error occurred.
+		// Record the failed attempt and bail if an error occurred.
 		if ( is_wp_error( $subscriber_id ) ) {
+			$rate_limit->hit();
 			return $subscriber_id;
 		}
+
+		// Reset the failed attempts for this token.
+		$rate_limit->reset();
 
 		// Store subscriber ID in cookie.
 		$this->store_subscriber_id_in_cookie( $subscriber_id );
@@ -778,6 +881,35 @@ class ConvertKit_Output_Restrict_Content {
 
 		// Return signed subscriber ID.
 		return $subscriber_id;
+
+	}
+
+	/**
+	 * Returns the rate limits for Member Content logins.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @return  array
+	 */
+	private function get_rate_limits() {
+
+		$defaults = array(
+			'verify_attempts_per_token' => 5,
+			'verify_attempts_window'    => 12 * HOUR_IN_SECONDS,
+			'codes_per_email'           => 3,
+			'codes_per_email_window'    => 15 * MINUTE_IN_SECONDS,
+		);
+
+		/**
+		 * Define the rate limits for Member Content logins.
+		 *
+		 * @since   3.5.6
+		 *
+		 * @param   array   $limits     Rate limits.
+		 */
+		$limits = apply_filters( 'convertkit_restrict_content_rate_limits', $defaults );
+
+		return wp_parse_args( $limits, $defaults );
 
 	}
 
