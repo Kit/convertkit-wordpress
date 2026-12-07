@@ -89,8 +89,8 @@ class KitRestrictContent extends \Codeception\Module
 			'email_text'             => 'Already subscribed?',
 			'email_button_label'     => 'Log in',
 			'email_description_text' => 'We\'ll email you a magic code to log you in without a password.',
-			'email_check_heading'    => 'We just emailed you a log in code',
-			'email_check_text'       => 'Enter the code below to finish logging in',
+			'email_check_heading'    => 'Check your email for a log in code',
+			'email_check_text'       => 'If this email address is subscribed, enter the code we emailed you below to finish logging in',
 		);
 	}
 
@@ -225,11 +225,8 @@ class KitRestrictContent extends \Codeception\Module
 		// Check content is not displayed, and CTA displays with expected text.
 		$this->testRestrictContentByProductHidesContentWithCTA($I, $options, $checkNoWarningsAndNotices);
 
-		// Login as a Kit subscriber who does not exist in Kit.
-		$this->loginToRestrictContentWithEmail($I, 'fail@kit.com');
-
-		// Confirm an inline error message is displayed.
-		$this->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Login as an email address that isn't a Kit subscriber, confirming the subscriber code form displays.
+		$this->loginToRestrictContentAsNonSubscriber($I, $options, $urlOrPageID);
 
 		// Check content is not displayed, and CTA displays with expected text.
 		$this->testRestrictContentByProductHidesContentWithCTA($I, $options, $checkNoWarningsAndNotices);
@@ -361,11 +358,8 @@ class KitRestrictContent extends \Codeception\Module
 		// Click the login link to open the login modal.
 		$this->clickRestrictContentLoginLink($I);
 
-		// Login as a Kit subscriber who does not exist in Kit.
-		$this->loginToRestrictContentWithEmail($I, 'fail@kit.com', true);
-
-		// Confirm an inline error message is displayed.
-		$this->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Login as an email address that isn't a Kit subscriber, confirming the subscriber code form displays.
+		$this->loginToRestrictContentAsNonSubscriber($I, $options, $urlOrPageID, true);
 
 		// Login as a Kit subscriber who has subscribed to the product.
 		$this->loginToRestrictContentWithEmail($I, $_ENV['CONVERTKIT_API_SUBSCRIBER_EMAIL'], true);
@@ -413,11 +407,8 @@ class KitRestrictContent extends \Codeception\Module
 		// Check content is not displayed, and form displays.
 		$this->testRestrictContentByFormHidesContentWithCTA($I, $formID, $options);
 
-		// Login as a Kit subscriber who does not exist in Kit.
-		$this->loginToRestrictContentWithEmail($I, 'fail@kit.com');
-
-		// Confirm an inline error message is displayed.
-		$this->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Login as an email address that isn't a Kit subscriber, confirming the subscriber code form displays.
+		$this->loginToRestrictContentAsNonSubscriber($I, $options, $urlOrPageID);
 
 		// Check content is not displayed, and form displays.
 		$this->testRestrictContentByFormHidesContentWithCTA($I, $formID, $options);
@@ -493,11 +484,8 @@ class KitRestrictContent extends \Codeception\Module
 		// Click the login link to open the login modal.
 		$this->clickRestrictContentLoginLink($I);
 
-		// Login as a Kit subscriber who does not exist in Kit.
-		$this->loginToRestrictContentWithEmail($I, 'fail@kit.com', true);
-
-		// Confirm an inline error message is displayed.
-		$this->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Login as an email address that isn't a Kit subscriber, confirming the subscriber code form displays.
+		$this->loginToRestrictContentAsNonSubscriber($I, $options, $urlOrPageID, true);
 
 		// Login as a Kit subscriber who has subscribed to the form.
 		$this->loginToRestrictContentWithEmail($I, $_ENV['CONVERTKIT_API_SUBSCRIBER_EMAIL'], true);
@@ -550,11 +538,8 @@ class KitRestrictContent extends \Codeception\Module
 		// Click the login link to open the login modal.
 		$this->clickRestrictContentLoginLink($I);
 
-		// Login as a Kit subscriber who does not exist in Kit.
-		$this->loginToRestrictContentWithEmail($I, 'fail@kit.com', true);
-
-		// Confirm an inline error message is displayed.
-		$this->seeRestrictContentError($I, 'invalid: Email address is invalid');
+		// Login as an email address that isn't a Kit subscriber, confirming the subscriber code form displays.
+		$this->loginToRestrictContentAsNonSubscriber($I, $options, $urlOrPageID, true);
 
 		// Login as a Kit subscriber who has subscribed to the product.
 		$this->loginToRestrictContentWithEmail($I, $_ENV['CONVERTKIT_API_SUBSCRIBER_EMAIL'], true);
@@ -862,6 +847,34 @@ class KitRestrictContent extends \Codeception\Module
 		$I->fillField($selector . ' input#convertkit_email', $emailAddress);
 		$I->waitForElementVisible($selector . ' input.wp-block-button__link');
 		$I->click($selector . '#convertkit-restrict-content-email-field input.wp-block-button__link');
+	}
+
+	/**
+	 * Logs in as an email address that isn't a Kit subscriber, confirming the subscriber code form
+	 * displays as it would for a subscriber, so the login doesn't disclose whether the email address
+	 * is subscribed. Then reloads the restricted content Page, opening the login modal if specified.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I              Tester.
+	 * @param   array          $options        Restrict content options.
+	 * @param   string|int     $urlOrPageID    URL or ID of Restricted Content Page.
+	 * @param   bool           $inModal        Whether to log in using the login modal.
+	 */
+	public function loginToRestrictContentAsNonSubscriber($I, $options, $urlOrPageID, $inModal = false)
+	{
+		// Login as an email address that isn't a Kit subscriber.
+		$this->loginToRestrictContentWithEmail($I, 'fail@kit.com', $inModal);
+
+		// Confirm the subscriber code form displays, with no error.
+		$this->seeRestrictContentSubscriberCode($I, $options['settings']['email_check_heading'], $options['settings']['email_check_text']);
+		$I->dontSeeElementInDOM('.convertkit-restrict-content-notice-error');
+
+		// Reload the restricted content Page.
+		$this->setupRestrictContentTest($I, $options, $urlOrPageID);
+		if ($inModal) {
+			$this->clickRestrictContentLoginLink($I);
+		}
 	}
 
 	/**

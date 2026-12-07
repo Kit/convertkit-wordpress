@@ -151,10 +151,11 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 		// Assert response is successful.
 		$this->assertSame( 200, $response->get_status() );
 
-		// Assert response data has the expected keys and data.
+		// Assert response data is the same as for a subscriber, so the response can't be used to check
+		// whether an email address is subscribed.
 		$data = $response->get_data();
 		$this->assertIsArray( $data );
-		$this->assertFalse( $data['success'] );
+		$this->assertTrue( $data['success'] );
 		$this->assertArrayHasKey( 'data', $data );
 	}
 
@@ -223,10 +224,11 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 		// Assert response is successful.
 		$this->assertSame( 200, $response->get_status() );
 
-		// Assert response data has the expected keys and data.
+		// Assert response data is the same as for a subscriber, so the response can't be used to check
+		// whether an email address is subscribed.
 		$data = $response->get_data();
 		$this->assertIsArray( $data );
-		$this->assertFalse( $data['success'] );
+		$this->assertTrue( $data['success'] );
 		$this->assertArrayHasKey( 'data', $data );
 	}
 
@@ -295,10 +297,11 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 		// Assert response is successful.
 		$this->assertSame( 200, $response->get_status() );
 
-		// Assert response data has the expected keys and data.
+		// Assert response data is the same as for a subscriber, so the response can't be used to check
+		// whether an email address is subscribed.
 		$data = $response->get_data();
 		$this->assertIsArray( $data );
-		$this->assertFalse( $data['success'] );
+		$this->assertTrue( $data['success'] );
 		$this->assertArrayHasKey( 'data', $data );
 	}
 
