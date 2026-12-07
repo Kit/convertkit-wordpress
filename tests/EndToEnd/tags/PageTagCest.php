@@ -219,6 +219,152 @@ class PageTagCest
 	}
 
 	/**
+	 * Test that the Tag specified in the Page Settings is assigned to the subscriber when they
+	 * click a link in a Kit email to a different Page with no Tag setting (e.g. a confirmation
+	 * email redirecting to a thank you Page), and then visit the Page with the Tag setting.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testDefinedTagAssignedWhenSubscriberArrivesOnDifferentPage(EndToEndTester $I)
+	{
+		// Programmatically create a subscriber in Kit.
+		$emailAddress = $I->generateEmailAddress('n7studios.com');
+		$subscriberID = $I->apiSubscribe($emailAddress, $_ENV['CONVERTKIT_API_FORM_ID']);
+
+		// Programmatically create a Page with no Tag setting, and a Page with the Tag setting.
+		$pageIDs = $this->createPagesWithAndWithoutTag($I, 'Arrives On Different Page');
+
+		// Load the Page with no Tag setting with the ?ck_subscriber_id and ?sh_kit parameters, as if the
+		// subscriber clicked a link in a Kit email.
+		$I->amOnPage('/?page_id=' . $pageIDs['no_tag'] . '&ck_subscriber_id=' . $subscriberID . '&sh_kit=' . hash('sha256', $emailAddress));
+		$I->checkNoWarningsAndNoticesOnScreen($I);
+
+		// Confirm the pending cookie is stored, without the subscriber ID cookie or a Kit API request,
+		// so the Page can still be cached.
+		$I->seeCookie('kit_pending_subscriber');
+		$I->dontSeeCookie('ck_subscriber_id');
+		$I->assertCount(0, $I->grabKitAPIRequests($I));
+
+		// Load the Page with the Tag setting.
+		$I->amOnPage('/?page_id=' . $pageIDs['tag']);
+		$I->checkNoWarningsAndNoticesOnScreen($I);
+
+		// Confirm the subscriber is tagged, the subscriber ID cookie is stored, and the pending cookie deleted.
+		$I->apiCheckSubscriberHasTag(
+			$I,
+			subscriberID: $subscriberID,
+			tagID: $_ENV['CONVERTKIT_API_TAG_ID']
+		);
+		$I->seeCookie('ck_subscriber_id');
+		$I->dontSeeCookie('kit_pending_subscriber');
+	}
+
+	/**
+	 * Test that the Tag specified in the Page Settings is not assigned to the subscriber when they
+	 * click a link in a Kit email to a different Page, and the ?sh_kit parameter doesn't match the
+	 * subscriber's email address.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testDefinedTagNotAssignedWhenSubscriberArrivesOnDifferentPageWithInvalidHashedEmail(EndToEndTester $I)
+	{
+		// Programmatically create a subscriber in Kit.
+		$emailAddress = $I->generateEmailAddress('n7studios.com');
+		$subscriberID = $I->apiSubscribe($emailAddress, $_ENV['CONVERTKIT_API_FORM_ID']);
+
+		// Programmatically create a Page with no Tag setting, and a Page with the Tag setting.
+		$pageIDs = $this->createPagesWithAndWithoutTag($I, 'Arrives On Different Page: Invalid Hashed Email');
+
+		// Load the Page with no Tag setting with an ?sh_kit parameter that doesn't match the subscriber.
+		$I->amOnPage('/?page_id=' . $pageIDs['no_tag'] . '&ck_subscriber_id=' . $subscriberID . '&sh_kit=' . hash('sha256', 'not-the-subscriber@kit.com'));
+		$I->seeCookie('kit_pending_subscriber');
+
+		// Load the Page with the Tag setting.
+		$I->amOnPage('/?page_id=' . $pageIDs['tag']);
+		$I->checkNoWarningsAndNoticesOnScreen($I);
+
+		// Confirm the subscriber isn't tagged, no subscriber ID cookie is stored, and the pending cookie is deleted.
+		$I->apiCheckSubscriberHasNoTags($I, $subscriberID);
+		$I->dontSeeCookie('ck_subscriber_id');
+		$I->dontSeeCookie('kit_pending_subscriber');
+	}
+
+	/**
+	 * Test that the pending cookie isn't stored when only one of the ?ck_subscriber_id or ?sh_kit
+	 * parameters is in the URL.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testPendingCookieNotStoredWithoutSubscriberIDAndHashedEmail(EndToEndTester $I)
+	{
+		$pageIDs = $this->createPagesWithAndWithoutTag($I, 'Pending Cookie: Missing Parameter');
+
+		$I->amOnPage('/?page_id=' . $pageIDs['no_tag'] . '&ck_subscriber_id=123');
+		$I->dontSeeCookie('kit_pending_subscriber');
+
+		$I->amOnPage('/?page_id=' . $pageIDs['no_tag'] . '&sh_kit=' . hash('sha256', 'subscriber@kit.com'));
+		$I->dontSeeCookie('kit_pending_subscriber');
+	}
+
+	/**
+	 * Test that the pending cookie isn't stored when the Plugin's Disable JavaScript setting is enabled.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testPendingCookieNotStoredWhenJSDisabled(EndToEndTester $I)
+	{
+		$I->setupKitPluginDisableJS($I);
+		$pageIDs = $this->createPagesWithAndWithoutTag($I, 'Pending Cookie: JS Disabled');
+
+		$I->amOnPage('/?page_id=' . $pageIDs['no_tag'] . '&ck_subscriber_id=123&sh_kit=' . hash('sha256', 'subscriber@kit.com'));
+		$I->dontSeeCookie('kit_pending_subscriber');
+	}
+
+	/**
+	 * Programmatically creates a Page with no Tag setting, and a Page with the Tag setting.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I      Tester.
+	 * @param   string         $title  Title suffix.
+	 * @return  array
+	 */
+	private function createPagesWithAndWithoutTag(EndToEndTester $I, $title)
+	{
+		$pageIDs = [];
+		$tags    = [
+			'no_tag' => '',
+			'tag'    => $_ENV['CONVERTKIT_API_TAG_ID'],
+		];
+		foreach ( $tags as $key => $tag ) {
+			$pageIDs[ $key ] = $I->havePostInDatabase(
+				[
+					'post_type'  => 'page',
+					'post_title' => 'Kit: Page: Tag: ' . $title . ': ' . ( $tag ? 'Tag' : 'No Tag' ),
+					'meta_input' => [
+						'_wp_convertkit_post_meta' => [
+							'form'             => '0',
+							'landing_page'     => '',
+							'tag'              => $tag,
+							'restrict_content' => '',
+						],
+					],
+				]
+			);
+		}
+
+		return $pageIDs;
+	}
+
+	/**
 	 * Test that the defined tag is honored when chosen via
 	 * WordPress' Quick Edit functionality.
 	 *

@@ -27,6 +27,13 @@ function convertKitRemoveSubscriberIDFromURL(url) {
 		return;
 	}
 
+	// Store the subscriber ID and hashed email address, so a later Page that needs the
+	// subscriber ID (e.g. one with a Tag setting) can verify them.
+	convertKitStorePendingSubscriber(
+		ck_subscriber_id,
+		url_object.searchParams.get('sh_kit')
+	);
+
 	// Remove ck_subscriber_id from URL params.
 	url_object.searchParams.delete('ck_subscriber_id');
 
@@ -50,6 +57,45 @@ function convertKitRemoveSubscriberIDFromURL(url) {
 	convertKitEmitCustomEvent('kit_subscriber_id_removed_from_url', {
 		id: ck_subscriber_id,
 	});
+}
+
+/**
+ * Stores the subscriber ID and hashed email address from a Kit email link in a cookie,
+ * so the Plugin can verify them when a later Page needs the subscriber ID.
+ *
+ * The Plugin only verifies the subscriber ID on Pages that need it, so the cookie
+ * isn't set server side on other Pages, which would prevent them being cached.
+ *
+ * @since 3.5.6
+ *
+ * @param {string}      subscriberID Subscriber ID.
+ * @param {string|null} hashedEmail  SHA-256 hash of the subscriber's email address.
+ */
+function convertKitStorePendingSubscriber(subscriberID, hashedEmail) {
+	// Bail if the Plugin already identified the subscriber on this Page.
+	// wp_localize_script() outputs the subscriber ID as a string, which is '0' if not identified.
+	if (convertkit.subscriber_id && convertkit.subscriber_id !== '0') {
+		return;
+	}
+
+	// Bail if the subscriber ID isn't numeric, or the hashed email address isn't a SHA-256 hash.
+	if (
+		!/^\d+$/.test(subscriberID) ||
+		hashedEmail === null ||
+		!/^[a-f0-9]{64}$/i.test(hashedEmail)
+	) {
+		return;
+	}
+
+	document.cookie =
+		'kit_pending_subscriber=' +
+		subscriberID +
+		'.' +
+		hashedEmail +
+		'; path=/; max-age=' +
+		30 * 24 * 60 * 60 +
+		'; SameSite=Lax' +
+		(window.location.protocol === 'https:' ? '; Secure' : '');
 }
 
 /**
