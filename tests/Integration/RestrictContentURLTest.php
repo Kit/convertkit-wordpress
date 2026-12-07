@@ -61,6 +61,20 @@ class RestrictContentURLTest extends WPTestCase
 		// Use pretty permalinks, so a Post's permalink includes its slug.
 		$this->set_permalink_structure('/%postname%/');
 
+		// Restrict a Post, so Member Content is configured on the site and subscribers can log in.
+		static::factory()->post->create(
+			[
+				'meta_input' => [
+					'_wp_convertkit_post_meta' => [
+						'form'             => '0',
+						'landing_page'     => '',
+						'tag'              => '',
+						'restrict_content' => 'product_' . $_ENV['CONVERTKIT_API_PRODUCT_ID'],
+					],
+				],
+			]
+		);
+
 		// Mock Kit API requests, storing each request made.
 		add_filter('pre_http_request', array( $this, 'mockKitAPIRequest' ), 10, 3);
 
