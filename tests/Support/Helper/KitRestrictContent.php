@@ -854,6 +854,9 @@ class KitRestrictContent extends \Codeception\Module
 	 */
 	public function loginToRestrictContentWithEmail($I, $emailAddress, $inModal = false)
 	{
+		// Clear the log in code rate limit for the email address, as tests use the same email address.
+		$I->dontHaveTransientInDatabase('convertkit_rate_limit_restrict_content_send_code_' . md5(strtolower(trim($emailAddress))));
+
 		$selector = ( $inModal ? '#convertkit-restrict-content-modal-content ' : '' ) . '#convertkit-restrict-content-email-field';
 		$I->waitForElementVisible($selector . ' input#convertkit_email');
 		$I->fillField($selector . ' input#convertkit_email', $emailAddress);

@@ -166,6 +166,22 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 			return;
 		}
 
+		// Bail if too many submissions have been made for this email address.
+		$limits     = $this->get_rate_limits();
+		$rate_limit = new ConvertKit_Rate_Limit( 'form_builder', strtolower( trim( $form_data['email'] ) ), $limits['submissions_per_email'], $limits['submissions_per_email_window'] );
+		if ( $rate_limit->exceeded() ) {
+			$this->error = new WP_Error(
+				'convertkit_block_form_builder_rate_limited',
+				sprintf(
+					/* translators: Number of minutes */
+					__( 'Too many requests have been made for this email address. Please try again in %s minutes.', 'convertkit' ),
+					ceil( $limits['submissions_per_email_window'] / MINUTE_IN_SECONDS )
+				)
+			);
+			return;
+		}
+		$rate_limit->hit();
+
 		// Build custom fields, if any were specified, only accepting those included in the block.
 		$custom_fields = array();
 		if ( array_key_exists( 'custom_fields', $form_data ) && is_array( $form_data['custom_fields'] ) ) {
@@ -1083,6 +1099,33 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 		}
 
 		return hash_equals( $this->get_signature( $settings ), $form_data['signature'] );
+
+	}
+
+	/**
+	 * Returns the rate limits for Form Builder submissions.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @return  array
+	 */
+	private function get_rate_limits() {
+
+		$defaults = array(
+			'submissions_per_email'        => 5,
+			'submissions_per_email_window' => 15 * MINUTE_IN_SECONDS,
+		);
+
+		/**
+		 * Define the rate limits for Form Builder submissions.
+		 *
+		 * @since   3.5.6
+		 *
+		 * @param   array   $limits     Rate limits.
+		 */
+		$limits = apply_filters( 'convertkit_block_form_builder_rate_limits', $defaults );
+
+		return wp_parse_args( $limits, $defaults );
 
 	}
 

@@ -784,6 +784,21 @@ class ConvertKit_Output_Restrict_Content {
 			return $this->member_content_not_enabled_error();
 		}
 
+		// Limit how many codes can be requested for this email address.
+		$limits     = $this->get_rate_limits();
+		$rate_limit = new ConvertKit_Rate_Limit( 'restrict_content_send_code', strtolower( trim( $email ) ), $limits['codes_per_email'], $limits['codes_per_email_window'] );
+		if ( $rate_limit->exceeded() ) {
+			return new WP_Error(
+				'convertkit_restrict_content_rate_limited',
+				sprintf(
+					/* translators: Number of minutes */
+					__( 'Too many log in codes have been requested for this email address. Please try again in %s minutes.', 'convertkit' ),
+					ceil( $limits['codes_per_email_window'] / MINUTE_IN_SECONDS )
+				)
+			);
+		}
+		$rate_limit->hit();
+
 		// Send email to subscriber with a link to authenticate they have access to the email address submitted.
 		$token = $this->api->subscriber_authentication_send_code(
 			$email,
@@ -824,13 +839,27 @@ class ConvertKit_Output_Restrict_Content {
 			return $this->member_content_not_enabled_error();
 		}
 
+		// Stop checking codes for this token once too many incorrect codes have been entered.
+		$limits     = $this->get_rate_limits();
+		$rate_limit = new ConvertKit_Rate_Limit( 'restrict_content_verify', $token, $limits['verify_attempts_per_token'], $limits['verify_attempts_window'] );
+		if ( $rate_limit->exceeded() ) {
+			return new WP_Error(
+				'convertkit_restrict_content_rate_limited',
+				__( 'Too many incorrect codes have been entered. Please request a new code.', 'convertkit' )
+			);
+		}
+
 		// Verify the token and subscriber code.
 		$subscriber_id = $this->api->subscriber_authentication_verify( $token, $subscriber_code );
 
-		// Bail if an error occurred.
+		// Record the failed attempt and bail if an error occurred.
 		if ( is_wp_error( $subscriber_id ) ) {
+			$rate_limit->hit();
 			return $subscriber_id;
 		}
+
+		// Reset the failed attempts for this token.
+		$rate_limit->reset();
 
 		// Store subscriber ID in cookie.
 		$this->store_subscriber_id_in_cookie( $subscriber_id );
@@ -845,6 +874,35 @@ class ConvertKit_Output_Restrict_Content {
 
 		// Return signed subscriber ID.
 		return $subscriber_id;
+
+	}
+
+	/**
+	 * Returns the rate limits for Member Content logins.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @return  array
+	 */
+	private function get_rate_limits() {
+
+		$defaults = array(
+			'verify_attempts_per_token' => 5,
+			'verify_attempts_window'    => 12 * HOUR_IN_SECONDS,
+			'codes_per_email'           => 3,
+			'codes_per_email_window'    => 15 * MINUTE_IN_SECONDS,
+		);
+
+		/**
+		 * Define the rate limits for Member Content logins.
+		 *
+		 * @since   3.5.6
+		 *
+		 * @param   array   $limits     Rate limits.
+		 */
+		$limits = apply_filters( 'convertkit_restrict_content_rate_limits', $defaults );
+
+		return wp_parse_args( $limits, $defaults );
 
 	}
 

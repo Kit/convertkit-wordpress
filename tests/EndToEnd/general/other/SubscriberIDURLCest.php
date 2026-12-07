@@ -75,6 +75,50 @@ class SubscriberIDURLCest
 	}
 
 	/**
+	 * Test that the sh_kit parameter is removed from the URL, with or without the ck_subscriber_id parameter,
+	 * retaining other parameters and the hash.
+	 *
+	 * @since   3.5.6
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testHashedEmailRemovedFromURL(EndToEndTester $I)
+	{
+		// Create Page.
+		$I->havePageInDatabase(
+			[
+				'post_name'    => 'kit-hashed-email-url',
+				'post_content' => 'Test',
+			]
+		);
+
+		$hashedEmail = hash('sha256', 'subscriber@kit.com');
+
+		// Confirm that the ck_subscriber_id and sh_kit parameters are removed, retaining UTM parameters.
+		$I->amOnPage('/kit-hashed-email-url?ck_subscriber_id=' . $_ENV['CONVERTKIT_API_SUBSCRIBER_ID'] . '&sh_kit=' . $hashedEmail . '&utm_source=email&utm_medium=email');
+		$I->checkNoWarningsAndNoticesOnScreen($I);
+		$I->wait(2);
+		$I->assertStringNotContainsString('ck_subscriber_id', $I->grabFromCurrentUrl());
+		$I->assertStringNotContainsString('sh_kit', $I->grabFromCurrentUrl());
+		$I->assertStringContainsString('?utm_source=email&utm_medium=email', $I->grabFromCurrentUrl());
+
+		// Confirm that the sh_kit parameter is removed when the ck_subscriber_id parameter isn't included.
+		$I->amOnPage('/kit-hashed-email-url?utm_source=email&sh_kit=' . $hashedEmail);
+		$I->checkNoWarningsAndNoticesOnScreen($I);
+		$I->wait(2);
+		$I->assertStringNotContainsString('sh_kit', $I->grabFromCurrentUrl());
+		$I->assertStringContainsString('?utm_source=email', $I->grabFromCurrentUrl());
+
+		// Confirm that the hash is retained.
+		$I->amOnPage('/kit-hashed-email-url?sh_kit=' . $hashedEmail . '#hash');
+		$I->checkNoWarningsAndNoticesOnScreen($I);
+		$I->wait(2);
+		$I->assertStringNotContainsString('sh_kit', $I->grabFromCurrentUrl());
+		$I->assertStringNotContainsString('?', $I->grabFromCurrentUrl());
+		$I->assertStringContainsString('#hash', $I->grabFromCurrentUrl());
+	}
+
+	/**
 	 * Test that the subscriber ID cookie is set as HttpOnly, so it can't be read by JavaScript.
 	 *
 	 * @since   3.5.3

@@ -7,12 +7,12 @@
  */
 
 /**
- * Remove the url subscriber_id url param
+ * Remove the subscriber ID and hashed email address URL params
  *
- * The 'ck_subscriber_id' should only be set on URLs included on
+ * The 'ck_subscriber_id' and 'sh_kit' should only be set on URLs included on
  * links from a ConvertKit email with no other URL parameters.
  * This function removes the parameters so a customer won't share
- * a URL with their subscriber ID in it.
+ * a URL with their subscriber ID or hashed email address in it.
  *
  * @param {string} url URL.
  */
@@ -20,15 +20,22 @@ function convertKitRemoveSubscriberIDFromURL(url) {
 	// Parse URL.
 	const url_object = new URL(url);
 	const ck_subscriber_id = url_object.searchParams.get('ck_subscriber_id');
+	const sh_kit = url_object.searchParams.get('sh_kit');
 
-	// If ck_subscriber_id is null, it's not included in the URL.
-	// Don't modify the URL.
-	if (ck_subscriber_id === null) {
+	// If neither ck_subscriber_id or sh_kit are included in the URL, don't modify the URL.
+	if (ck_subscriber_id === null && sh_kit === null) {
 		return;
 	}
 
-	// Remove ck_subscriber_id from URL params.
+	// Store the subscriber ID and hashed email address, so a later Page that needs the
+	// subscriber ID (e.g. one with a Tag setting) can verify them.
+	if (ck_subscriber_id !== null) {
+		convertKitStorePendingSubscriber(ck_subscriber_id, sh_kit);
+	}
+
+	// Remove ck_subscriber_id and sh_kit from URL params.
 	url_object.searchParams.delete('ck_subscriber_id');
+	url_object.searchParams.delete('sh_kit');
 
 	// Get title and string of parameters.
 	const title = document.getElementsByTagName('title')[0].innerHTML;
@@ -47,9 +54,50 @@ function convertKitRemoveSubscriberIDFromURL(url) {
 	);
 
 	// Emit custom event with the removed subscriber ID.
-	convertKitEmitCustomEvent('kit_subscriber_id_removed_from_url', {
-		id: ck_subscriber_id,
-	});
+	if (ck_subscriber_id !== null) {
+		convertKitEmitCustomEvent('kit_subscriber_id_removed_from_url', {
+			id: ck_subscriber_id,
+		});
+	}
+}
+
+/**
+ * Stores the subscriber ID and hashed email address from a Kit email link in a cookie,
+ * so the Plugin can verify them when a later Page needs the subscriber ID.
+ *
+ * The Plugin only verifies the subscriber ID on Pages that need it, so the cookie
+ * isn't set server side on other Pages, which would prevent them being cached.
+ *
+ * @since 3.5.6
+ *
+ * @param {string}      subscriberID Subscriber ID.
+ * @param {string|null} hashedEmail  SHA-256 hash of the subscriber's email address.
+ */
+function convertKitStorePendingSubscriber(subscriberID, hashedEmail) {
+	// Bail if the Plugin already identified the subscriber on this Page.
+	// wp_localize_script() outputs the subscriber ID as a string, which is '0' if not identified.
+	if (convertkit.subscriber_id && convertkit.subscriber_id !== '0') {
+		return;
+	}
+
+	// Bail if the subscriber ID isn't numeric, or the hashed email address isn't a SHA-256 hash.
+	if (
+		!/^\d+$/.test(subscriberID) ||
+		hashedEmail === null ||
+		!/^[a-f0-9]{64}$/i.test(hashedEmail)
+	) {
+		return;
+	}
+
+	document.cookie =
+		'kit_pending_subscriber=' +
+		subscriberID +
+		'.' +
+		hashedEmail +
+		'; path=/; max-age=' +
+		30 * 24 * 60 * 60 +
+		'; SameSite=Lax' +
+		(window.location.protocol === 'https:' ? '; Secure' : '');
 }
 
 /**
@@ -227,6 +275,39 @@ function convertKitTurnstileFormSubmit(token) {
 // Scope the function to the window object as webpack will wrap everything in a closure,
 // resulting in the function not being available globally.
 window.convertKitTurnstileFormSubmit = convertKitTurnstileFormSubmit;
+
+/**
+ * Re-renders Cloudflare Turnstile widgets that Turnstile rendered before this script loaded
+ * e.g. when a performance plugin delays this script until the visitor interacts with the page.
+ *
+ * Turnstile only binds the `data-callback` function if it exists when the widget is rendered,
+ * so the form wouldn't be submitted once a token is generated.
+ *
+ * @since 3.5.6
+ */
+function convertKitTurnstileRebindCallback() {
+	if (typeof window.turnstile === 'undefined') {
+		return;
+	}
+
+	document
+		.querySelectorAll(
+			'.cf-turnstile[data-callback="convertKitTurnstileFormSubmit"]'
+		)
+		.forEach(function (widget) {
+			// Skip widgets Turnstile hasn't rendered yet, as it'll bind the callback when it does.
+			if (
+				widget.querySelector('[name="cf-turnstile-response"]') === null
+			) {
+				return;
+			}
+
+			window.turnstile.remove(widget);
+			window.turnstile.render(widget);
+		});
+}
+
+convertKitTurnstileRebindCallback();
 /* eslint-enable no-unused-vars */
 
 /**
@@ -236,7 +317,7 @@ window.convertKitTurnstileFormSubmit = convertKitTurnstileFormSubmit;
  */
 if (typeof convertkit !== 'undefined') {
 	document.addEventListener('DOMContentLoaded', function () {
-		// Removes `ck_subscriber_id` from the URI.
+		// Removes `ck_subscriber_id` and `sh_kit` from the URI.
 		convertKitRemoveSubscriberIDFromURL(window.location.href);
 
 		// Set a cookie if any scripts with data-kit-limit-per-session attribute exist.
