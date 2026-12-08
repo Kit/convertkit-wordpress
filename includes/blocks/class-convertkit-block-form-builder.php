@@ -842,33 +842,56 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 			return $block_content;
 		}
 
-		// Change link to button.
-		$block_content = preg_replace(
-			'/<a([^>]*)>(.*?)<\/a>/',
-			'<button type="submit"$1>$2</button>',
-			$block_content
-		);
-
-		// Return the button if no spam protection provider is active.
+		// Get the spam protection provider, if one is active, and enqueue its JS.
 		$spam_protection = new ConvertKit_Spam_Protection();
 		$provider        = $spam_protection->get_active_provider();
-		if ( ! $provider ) {
+		if ( $provider ) {
+			$provider->enqueue_scripts();
+		}
+
+		// Attach the spam protection provider's attributes to the link, which becomes the button.
+		$found = false;
+		$html  = ConvertKit_HTML_Parser::update_tags(
+			$block_content,
+			function ( $tag ) use ( &$found, $provider ) {
+				if ( $found || $tag->get_tag() !== 'A' ) {
+					return;
+				}
+
+				$found = true;
+				if ( ! $provider ) {
+					return;
+				}
+
+				$button = $provider->get_form_button_attributes( 'convertkit_form_builder' );
+				foreach ( $button['attributes'] as $name => $value ) {
+					$tag->set_attribute( $name, $value );
+				}
+				if ( $button['class'] ) {
+					$tag->add_class( $button['class'] );
+				}
+			}
+		);
+
+		// Bail if no link was found.
+		if ( ! $found ) {
 			return $block_content;
 		}
 
-		// Enqueue the spam protection provider's JS.
-		$provider->enqueue_scripts();
+		// Change the link to a submit button. Attribute values are escaped, so the first <a is the link's opening tag.
+		$html     = preg_replace( '/<a\b/i', '<button type="submit"', $html, 1 );
+		$position = strripos( $html, '</a>' );
+		if ( $position !== false ) {
+			$html = substr_replace( $html, '</button>', $position, 4 );
+		}
 
-		// Parse the button's DOM.
-		$parser = new ConvertKit_HTML_Parser( $block_content );
-		$button = $parser->xpath->query( '//button' )->item( 0 );
+		// Output the spam protection provider's HTML immediately before the button.
+		$position = strpos( $html, '<button' );
+		if ( $provider && $position !== false ) {
+			$html = substr_replace( $html, $provider->get_form_button_before_html(), $position, 0 );
+		}
 
-		// Attach the spam protection provider's attributes/elements to the form/button as necessary.
-		// $button is narrowed from DOMNode to DOMElement by the //button xpath expression above.
-		$provider->attach_to_form_button_dom( $parser, $button, 'convertkit_form_builder' ); // @phpstan-ignore-line
-
-		// Return button HTML.
-		return $parser->get_body_html();
+		return $html;
 
 	}
 
@@ -885,76 +908,112 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 	 */
 	private function add_form_to_block_content( $content, $atts, $post_id, $subscribed = false ) {
 
-		// Load the content into the parser.
-		$parser = new ConvertKit_HTML_Parser( $content );
+		// Determine if an error notice should be displayed, and if the email field caused it.
+		// If no block index was submitted (e.g. a cached page from an older version), display it on all blocks.
+		$show_error        = is_wp_error( $this->error ) && ( ! $this->submitted_block_index || $this->submitted_block_index === $this->render_count );
+		$error_id          = 'convertkit-form-builder-error-' . $this->render_count;
+		$email_error       = $show_error && $this->error->get_error_code() === 'convertkit_block_form_builder_invalid_email';
+		$email_field_found = false;
+		$custom_field_keys = array();
+		$has_container     = null;
+		$render_count      = $this->render_count;
 
-		// Get block container.
-		$block_container = $parser->xpath->query( '//div[contains(@class, "wp-block-convertkit-form-builder")]' )->item( 0 );
+		$html = ConvertKit_HTML_Parser::update_tags(
+			$content,
+			function ( $tag ) use ( &$has_container, &$custom_field_keys, &$email_field_found, $email_error, $error_id, $render_count ) {
+				// The first element must be the block container.
+				if ( is_null( $has_container ) ) {
+					$has_container = $tag->get_tag() === 'DIV' && $tag->has_class( 'wp-block-convertkit-form-builder' );
+					return;
+				}
 
-		// If no block container was found, return the original content.
+				// Suffix field IDs and labels with the block's index from the second block onwards,
+				// so IDs are unique when multiple blocks are on the same page.
+				if ( $render_count > 1 ) {
+					foreach ( array( 'id', 'for' ) as $attribute ) {
+						$value = $tag->get_attribute( $attribute );
+						if ( is_string( $value ) && strpos( $value, 'kit-form-builder-' ) === 0 && ( $attribute === 'id' || $tag->get_tag() === 'LABEL' ) ) {
+							$tag->set_attribute( $attribute, $value . '-' . $render_count );
+						}
+					}
+				}
+
+				// Get the custom fields included in the block, so only these are accepted when submitted.
+				$name = $tag->get_attribute( 'name' );
+				if ( is_string( $name ) && strpos( $name, 'convertkit[custom_fields][' ) === 0 ) {
+					$custom_field_keys[] = substr( $name, 26, -1 );
+				}
+
+				// Focus the email field if it caused the error, so screen readers and browsers move to it.
+				if ( $email_error && ! $email_field_found && $tag->get_tag() === 'INPUT' && $name === 'convertkit[email]' ) {
+					$email_field_found = true;
+					$tag->set_attribute( 'aria-invalid', 'true' );
+					$tag->set_attribute( 'aria-describedby', $error_id );
+					$tag->set_attribute( 'autofocus', 'autofocus' );
+				}
+			}
+		);
+
+		// If the first element isn't the block container, return the original content.
 		// This shouldn't happen, as the block editor supplies the container, but it's a safeguard.
-		if ( ! $block_container ) {
+		if ( ! $has_container ) {
 			return $content;
 		}
 
-		// Create form element.
-		$form = $parser->html->createElement( 'form' );
-		$form->setAttribute( 'action', esc_url( $this->get_current_url( $post_id ) ) );
-		$form->setAttribute( 'method', 'post' );
-
-		// Move form builder div contents into form.
-		while ( $block_container->hasChildNodes() ) {
-			$form->appendChild( $block_container->firstChild ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		// Get the container's opening tag, and the position of its closing tag.
+		// Attribute values are escaped, so the first > ends the opening tag.
+		if ( ! preg_match( '/^\s*<div\b[^>]*>/i', $html, $matches ) ) {
+			return $content;
+		}
+		$opening_tag = $matches[0];
+		$closing_tag = strripos( $html, '</div>' );
+		if ( $closing_tag === false || $closing_tag < strlen( $opening_tag ) ) {
+			return $content;
 		}
 
-		// Suffix field IDs and labels with the block's index from the second block onwards,
-		// so IDs are unique when multiple blocks are on the same page.
-		if ( $this->render_count > 1 ) {
-			foreach ( $parser->xpath->query( './/*[starts-with(@id, "kit-form-builder-")]', $form ) as $element ) {
-				$id     = $element->getAttribute( 'id' ); // @phpstan-ignore-line
-				$new_id = $id . '-' . $this->render_count;
-				$element->setAttribute( 'id', $new_id ); // @phpstan-ignore-line
-
-				foreach ( $parser->xpath->query( './/label[@for="' . $id . '"]', $form ) as $label ) {
-					$label->setAttribute( 'for', $new_id ); // @phpstan-ignore-line
-				}
-			}
+		// Build the HTML to output at the start of the form.
+		$form_start = '';
+		if ( $show_error ) {
+			// Focus the notice if the email field didn't cause the error, as the error isn't specific to a field.
+			$form_start .= sprintf(
+				'<div id="%1$s" class="convertkit-form-builder-notice convertkit-form-builder-notice-error" role="alert" tabindex="-1"%2$s>%3$s</div>',
+				esc_attr( $error_id ),
+				$email_field_found ? '' : ' autofocus="autofocus"',
+				esc_html( $this->error->get_error_message() )
+			);
 		}
-
-		// Add subscribed message if required.
 		if ( $subscribed ) {
-			$subscribed_message = $parser->html->createElement( 'div' );
-			$subscribed_message->setAttribute( 'class', 'convertkit-form-builder-subscribed-message' );
-			$subscribed_message->appendChild( $parser->html->createTextNode( $atts['text_if_subscribed'] ) );
-			$form->insertBefore( $subscribed_message, $form->firstChild ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$form_start .= '<div class="convertkit-form-builder-subscribed-message">' . esc_html( $atts['text_if_subscribed'] ) . '</div>';
 		}
 
-		// Add error notice if the submission failed, and this is the submitted block.
-		// If no block index was submitted (e.g. a cached page from an older version), display it on all blocks.
-		if ( is_wp_error( $this->error ) && ( ! $this->submitted_block_index || $this->submitted_block_index === $this->render_count ) ) {
-			$error_id = 'convertkit-form-builder-error-' . $this->render_count;
-
-			$error_notice = $parser->html->createElement( 'div' );
-			$error_notice->setAttribute( 'id', $error_id );
-			$error_notice->setAttribute( 'class', 'convertkit-form-builder-notice convertkit-form-builder-notice-error' );
-			$error_notice->setAttribute( 'role', 'alert' );
-			$error_notice->setAttribute( 'tabindex', '-1' );
-			$error_notice->appendChild( $parser->html->createTextNode( $this->error->get_error_message() ) );
-			$form->insertBefore( $error_notice, $form->firstChild ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-
-			// Focus the email field if it caused the error, so screen readers and
-			// browsers move to it. Otherwise focus the notice, as the error isn't
-			// specific to a field.
-			// Query within the form, as it's not yet appended to the document.
-			$email_field = $parser->xpath->query( './/input[@name="convertkit[email]"]', $form )->item( 0 );
-			if ( $email_field && $this->error->get_error_code() === 'convertkit_block_form_builder_invalid_email' ) {
-				$email_field->setAttribute( 'aria-invalid', 'true' ); // @phpstan-ignore-line
-				$email_field->setAttribute( 'aria-describedby', $error_id ); // @phpstan-ignore-line
-				$email_field->setAttribute( 'autofocus', 'autofocus' ); // @phpstan-ignore-line
-			} else {
-				$error_notice->setAttribute( 'autofocus', 'autofocus' );
-			}
+		// Build the hidden fields. Values are encoded with htmlspecialchars(), so the submitted values match the signed values.
+		$form_end = '';
+		foreach ( $this->get_hidden_fields( $post_id, $atts, $custom_field_keys ) as $name => $value ) {
+			$form_end .= '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . htmlspecialchars( (string) $value, ENT_QUOTES, 'UTF-8' ) . '">';
 		}
+
+		// Wrap the container's contents in the form.
+		return $opening_tag .
+			'<form action="' . esc_url( $this->get_current_url( $post_id ) ) . '" method="post">' .
+			$form_start .
+			substr( $html, strlen( $opening_tag ), $closing_tag - strlen( $opening_tag ) ) .
+			$form_end .
+			'</form>' .
+			substr( $html, $closing_tag );
+
+	}
+
+	/**
+	 * Returns the form's hidden fields, including the signature of the block's settings.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   int   $post_id            Post ID.
+	 * @param   array $atts               Block attributes.
+	 * @param   array $custom_field_keys  Custom field keys included in the block.
+	 * @return  array
+	 */
+	private function get_hidden_fields( $post_id, $atts, $custom_field_keys ) {
 
 		// Add hidden fields.
 		$fields = array(
@@ -968,11 +1027,7 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 			'_wpnonce'                  => wp_create_nonce( 'convertkit_block_form_builder' ),
 		);
 
-		// Get the custom fields included in the block, so only these are accepted when submitted.
-		$custom_field_keys = array();
-		foreach ( $parser->xpath->query( './/*[starts-with(@name, "convertkit[custom_fields][")]', $form ) as $field ) {
-			$custom_field_keys[] = substr( $field->getAttribute( 'name' ), 26, -1 ); // @phpstan-ignore-line
-		}
+		// Include the custom fields in the block, so only these are accepted when submitted.
 		$fields['convertkit[custom_field_keys]'] = implode( ',', array_unique( $custom_field_keys ) );
 
 		// Sign the block's settings, so they can't be changed when submitted.
@@ -987,19 +1042,8 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 				'custom_field_keys' => $fields['convertkit[custom_field_keys]'],
 			)
 		);
-		foreach ( $fields as $name => $value ) {
-			$hidden = $parser->html->createElement( 'input' );
-			$hidden->setAttribute( 'type', 'hidden' );
-			$hidden->setAttribute( 'name', $name );
-			$hidden->setAttribute( 'value', $value );
-			$form->appendChild( $hidden );
-		}
 
-		// Replace div contents with form.
-		$block_container->appendChild( $form );
-
-		// Return modified content.
-		return $parser->get_body_html();
+		return $fields;
 
 	}
 

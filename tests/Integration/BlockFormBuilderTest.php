@@ -505,6 +505,223 @@ class BlockFormBuilderTest extends WPTestCase
 	}
 
 	/**
+	 * Test that the form is output within the block container, with the error notice and subscribed message
+	 * first, suffixed IDs and labels, the email field's error attributes, and the hidden fields.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testFormOutput()
+	{
+		$content = '<div class="wp-block-convertkit-form-builder"><label for="kit-form-builder-email">Email</label><input type="email" id="kit-form-builder-email" name="convertkit[email]"><input type="text" name="convertkit[custom_fields][last_name]"></div>';
+		$atts    = [
+			'form_id'            => 0,
+			'tag_id'             => (int) $_ENV['CONVERTKIT_API_TAG_ID'],
+			'sequence_id'        => 0,
+			'store_entries'      => true,
+			'redirect'           => 'https://example.com/?a=1&b=2',
+			'text_if_subscribed' => 'Thanks',
+		];
+
+		// Render as the second block, with an invalid email error.
+		$this->block->render_count = 2;
+		$this->block->error        = new \WP_Error('convertkit_block_form_builder_invalid_email', 'Please enter a valid email address.');
+
+		$parser = new \ConvertKit_HTML_Parser( $this->callBlockMethod('add_form_to_block_content', [ $content, $atts, 0, true ]) );
+
+		// Confirm the form is within the container, with the notice and subscribed message first.
+		$this->assertEquals( 1, $parser->xpath->query('//div[contains(@class, "wp-block-convertkit-form-builder")]/form[@method="post"]')->length );
+		$this->assertEquals( 'convertkit-form-builder-error-2', $parser->xpath->query('//form/div[1]')->item(0)->getAttribute('id') );
+		$this->assertEquals( 'convertkit-form-builder-subscribed-message', $parser->xpath->query('//form/div[2]')->item(0)->getAttribute('class') );
+
+		// Confirm IDs and labels are suffixed, and the email field is focused with the error described.
+		$this->assertEquals( 'kit-form-builder-email-2', $parser->xpath->query('//label')->item(0)->getAttribute('for') );
+		$email = $parser->xpath->query('//input[@name="convertkit[email]"]')->item(0);
+		$this->assertEquals( 'kit-form-builder-email-2', $email->getAttribute('id') );
+		$this->assertEquals( 'true', $email->getAttribute('aria-invalid') );
+		$this->assertEquals( 'convertkit-form-builder-error-2', $email->getAttribute('aria-describedby') );
+		$this->assertTrue( $email->hasAttribute('autofocus') );
+
+		// Confirm the hidden fields, with the redirect URL as signed and the custom field keys.
+		$fields = [];
+		foreach ( $parser->xpath->query('//input[@type="hidden"]') as $input ) {
+			$fields[ $input->getAttribute('name') ] = $input->getAttribute('value');
+		}
+		$this->assertEquals( esc_url('https://example.com/?a=1&b=2'), $fields['convertkit[redirect]'] );
+		$this->assertEquals( 'last_name', $fields['convertkit[custom_field_keys]'] );
+		$this->assertArrayHasKey( 'convertkit[signature]', $fields );
+	}
+
+	/**
+	 * Test that a raw > in the block container's attribute doesn't change where the form is output.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testContainerAttributeWithGreaterThan()
+	{
+		$html = $this->block->render(
+			[],
+			'<div class="wp-block-convertkit-form-builder" title="a>b"><p>Newsletter: <abbr title="&amp;{&gt;}">Sign</abbr><abbr title=" autofocus onfocus=alert(1) x">up</abbr></p><input type="email" name="convertkit[email]"></div>'
+		);
+
+		$parser    = new \ConvertKit_HTML_Parser( wptexturize( $html ) );
+		$container = $parser->xpath->query('//div[contains(@class, "wp-block-convertkit-form-builder")]')->item(0);
+		$this->assertEquals( 'a>b', $container->getAttribute('title') );
+		$this->assertEquals( 1, $parser->xpath->query('//div[contains(@class, "wp-block-convertkit-form-builder")]/form//input[@name="convertkit[email]"]')->length );
+		$this->assertEquals( 2, $parser->xpath->query('//abbr')->length );
+		$this->assertEquals( 0, $parser->xpath->query('//*[@onfocus]')->length );
+	}
+
+	/**
+	 * Test that the content is returned unchanged when the block container isn't the first element.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testContentUnchangedWhenContainerNotFirstElement()
+	{
+		$content = '<p>Before</p><div class="wp-block-convertkit-form-builder"><input type="email" name="convertkit[email]"></div>';
+
+		$this->assertEquals( $content, $this->block->render([], $content) );
+	}
+
+	/**
+	 * Test that the submit button link is changed to a submit button, with no spam protection.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testSubmitButtonWithoutSpamProtection()
+	{
+		$html = $this->block->render_form_button( $this->getButtonHTML(), $this->getButtonBlock() );
+
+		$this->assertEquals( '<div class="wp-block-button convertkit-form-builder-submit-button"><button type="submit" class="wp-block-button__link wp-element-button">Subscribe</button></div>', $html );
+	}
+
+	/**
+	 * Test that reCAPTCHA's attributes are added to the submit button.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testSubmitButtonWithRecaptcha()
+	{
+		$this->saveSpamProtectionSettings(
+			[
+				'spam_protection_provider' => 'recaptcha',
+				'recaptcha_site_key'       => 'site-key',
+				'recaptcha_secret_key'     => 'secret-key',
+			]
+		);
+
+		$parser = new \ConvertKit_HTML_Parser( $this->block->render_form_button( $this->getButtonHTML(), $this->getButtonBlock() ) );
+		$button = $parser->xpath->query('//button[@type="submit"]')->item(0);
+		$this->assertEquals( 'wp-block-button__link wp-element-button g-recaptcha', $button->getAttribute('class') );
+		$this->assertEquals( 'site-key', $button->getAttribute('data-sitekey') );
+		$this->assertEquals( 'convertKitRecaptchaFormSubmit', $button->getAttribute('data-callback') );
+		$this->assertEquals( 'convertkit_form_builder', $button->getAttribute('data-action') );
+	}
+
+	/**
+	 * Test that the Cloudflare Turnstile widget is output immediately before the submit button.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testSubmitButtonWithCloudflareTurnstile()
+	{
+		$this->saveSpamProtectionSettings(
+			[
+				'spam_protection_provider'        => 'cloudflare_turnstile',
+				'cloudflare_turnstile_site_key'   => 'site-key',
+				'cloudflare_turnstile_secret_key' => 'secret-key',
+			]
+		);
+
+		$html = $this->block->render_form_button( $this->getButtonHTML(), $this->getButtonBlock() );
+		$this->assertStringContainsString( '<div class="cf-turnstile" data-sitekey="site-key" data-appearance="interaction-only" data-execution="execute" data-callback="convertKitTurnstileFormSubmit"></div><button type="submit"', $html );
+	}
+
+	/**
+	 * Test that the submit button's inner HTML attributes aren't changed when spam protection is active
+	 * and the content is passed through wptexturize.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testSubmitButtonInnerHTMLAttributesNotMutated()
+	{
+		$this->saveSpamProtectionSettings(
+			[
+				'spam_protection_provider'        => 'cloudflare_turnstile',
+				'cloudflare_turnstile_site_key'   => 'site-key',
+				'cloudflare_turnstile_secret_key' => 'secret-key',
+			]
+		);
+
+		$html = $this->block->render_form_button(
+			'<div class="wp-block-button convertkit-form-builder-submit-button"><a class="wp-block-button__link"><abbr title="&amp;{&gt;}">Sign</abbr><abbr title=" autofocus onfocus=alert(1) x">up</abbr></a></div>',
+			$this->getButtonBlock()
+		);
+
+		$parser = new \ConvertKit_HTML_Parser( wptexturize( $html ) );
+		$this->assertEquals( 2, $parser->xpath->query('//button/abbr')->length );
+		$this->assertEquals( 0, $parser->xpath->query('//*[@onfocus]')->length );
+	}
+
+	/**
+	 * Returns the submit button block's HTML.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @return  string
+	 */
+	private function getButtonHTML()
+	{
+		return '<div class="wp-block-button convertkit-form-builder-submit-button"><a class="wp-block-button__link wp-element-button">Subscribe</a></div>';
+	}
+
+	/**
+	 * Returns the submit button block.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @return  array
+	 */
+	private function getButtonBlock()
+	{
+		return [
+			'blockName' => 'core/button',
+			'attrs'     => [
+				'className' => 'convertkit-form-builder-submit-button',
+			],
+		];
+	}
+
+	/**
+	 * Saves the given spam protection settings to the Plugin's settings.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   array $settings   Settings.
+	 */
+	private function saveSpamProtectionSettings($settings)
+	{
+		$plugin_settings = new \ConvertKit_Settings();
+		$plugin_settings->save($settings);
+	}
+
+	/**
+	 * Calls a private method on the block class.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   string $name   Method name.
+	 * @param   array  $args   Arguments.
+	 * @return  mixed
+	 */
+	private function callBlockMethod($name, $args)
+	{
+		$method = new \ReflectionMethod(\ConvertKit_Block_Form_Builder::class, $name);
+		$method->setAccessible(true);
+		return $method->invokeArgs($this->block, $args);
+	}
+
+	/**
 	 * Submits the Form Builder block with the given Form, Tag and Sequence IDs, using the
 	 * hidden fields output by the block.
 	 *

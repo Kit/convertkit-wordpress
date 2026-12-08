@@ -150,30 +150,37 @@ class ConvertKit_Cloudflare_Turnstile {
 	}
 
 	/**
-	 * Inserts a Cloudflare Turnstile widget div immediately before the given
-	 * submit button within an existing DOM tree. `data-appearance=interaction-only`
-	 * keeps the widget invisible unless Cloudflare determines a challenge is
-	 * required. `data-execution=execute` prevents the challenge running until the
-	 * form is submitted, and the `convertKitTurnstileFormSubmit` callback then
-	 * submits the form once the challenge is solved.
+	 * Returns the attributes to add to a form's submit button, and the CSS class to add to it.
 	 *
-	 * @since   3.3.7
+	 * @since   3.5.7
 	 *
-	 * @param   ConvertKit_HTML_Parser $parser         Parser wrapping the DOM.
-	 * @param   DOMElement             $button         <button> element.
-	 * @param   string                 $plugin_action  Plugin action string (unused).
+	 * @param   string $plugin_action  Plugin action string (unused).
+	 * @return  array
 	 */
-	public function attach_to_form_button_dom( $parser, $button, $plugin_action ) {
+	public function get_form_button_attributes( $plugin_action ) {
 
 		unset( $plugin_action );
 
-		$widget = $parser->html->createElement( 'div' );
-		$widget->setAttribute( 'class', 'cf-turnstile' );
-		$widget->setAttribute( 'data-sitekey', esc_attr( $this->settings->cloudflare_turnstile_site_key() ) );
-		$widget->setAttribute( 'data-appearance', 'interaction-only' );
-		$widget->setAttribute( 'data-execution', 'execute' );
-		$widget->setAttribute( 'data-callback', 'convertKitTurnstileFormSubmit' );
-		$button->parentNode->insertBefore( $widget, $button ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		return array(
+			'attributes' => array(),
+			'class'      => '',
+		);
+
+	}
+
+	/**
+	 * Returns the HTML to output immediately before a form's submit button.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @return  string
+	 */
+	public function get_form_button_before_html() {
+
+		return sprintf(
+			'<div class="cf-turnstile" data-sitekey="%1$s" data-appearance="interaction-only" data-execution="execute" data-callback="convertKitTurnstileFormSubmit"></div>',
+			esc_attr( $this->settings->cloudflare_turnstile_site_key() )
+		);
 
 	}
 
