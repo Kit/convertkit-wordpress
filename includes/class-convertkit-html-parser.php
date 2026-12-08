@@ -119,12 +119,18 @@ class ConvertKit_HTML_Parser {
 		$placeholders = array();
 		$prefix       = 'convertkit-attribute-' . bin2hex( random_bytes( 8 ) ) . '-';
 		foreach ( $this->xpath->query( '//body//@*' ) as $index => $attribute ) {
-			$attributes[ $index ] = array( $attribute->ownerElement, $attribute->nodeName, $attribute->value ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			// Skip anything that isn't an attribute. //@* only returns attributes, but this narrows the type for PHPStan.
+			if ( ! $attribute instanceof DOMAttr ) {
+				continue;
+			}
+
+			$element              = $attribute->ownerElement; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$attributes[ $index ] = array( $element, $attribute->nodeName, $attribute->value ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 
 			$placeholders[ '"' . $prefix . $index . '"' ] = '"' . htmlspecialchars( $attribute->value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) . '"';
 
 			// Use setAttribute(), as setting the DOMAttr's value would parse entities.
-			$attribute->ownerElement->setAttribute( $attribute->nodeName, $prefix . $index ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$element->setAttribute( $attribute->nodeName, $prefix . $index ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 		}
 
 		$html = '';
