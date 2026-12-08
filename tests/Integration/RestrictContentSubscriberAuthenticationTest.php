@@ -178,18 +178,77 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 	}
 
 	/**
+	 * Test that the verified subscriber isn't tagged with the Tag of a Post that isn't public, such as
+	 * a Contributor's draft, and that verification still succeeds.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testVerifiedSubscriberNotTaggedWhenPostNotPublic()
+	{
+		foreach ( [ 'draft', 'pending', 'private', 'future', 'trash' ] as $post_status ) {
+			$this->requests = [];
+
+			$result = $this->verify('tag_' . $_ENV['CONVERTKIT_API_TAG_ID'], $post_status);
+
+			// Confirm the signed subscriber ID was returned, and the subscriber wasn't tagged.
+			$this->assertEquals('signed-subscriber-id', $result, $post_status);
+			$this->assertCount(0, preg_grep('/tags\//', array_column($this->requests, 'url')), $post_status);
+		}
+	}
+
+	/**
+	 * Test that the verified subscriber isn't tagged with the Tag of a Post that isn't public
+	 * when verifying using the REST API.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testRESTVerifiedSubscriberNotTaggedWhenPostNotPublic()
+	{
+		$request = new \WP_REST_Request('POST', '/kit/v1/restrict-content/subscriber-verification');
+		$request->set_param('convertkit_post_id', $this->createPost('tag_' . $_ENV['CONVERTKIT_API_TAG_ID'], 'draft'));
+		$request->set_param('token', 'token');
+		$request->set_param('subscriber_code', '123456');
+		$response = rest_do_request($request);
+
+		// Confirm verification succeeded, and the subscriber wasn't tagged.
+		$this->assertTrue($response->get_data()['success']);
+		$this->assertCount(0, preg_grep('/tags\//', array_column($this->requests, 'url')));
+	}
+
+	/**
+	 * Test that the verified subscriber is tagged with the Post's Tag when verifying using the REST API.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testRESTVerifiedSubscriberTaggedWithPostTag()
+	{
+		$request = new \WP_REST_Request('POST', '/kit/v1/restrict-content/subscriber-verification');
+		$request->set_param('convertkit_post_id', $this->createPost('tag_' . $_ENV['CONVERTKIT_API_TAG_ID']));
+		$request->set_param('token', 'token');
+		$request->set_param('subscriber_code', '123456');
+		$response = rest_do_request($request);
+
+		// Confirm verification succeeded, and the subscriber was tagged.
+		$this->assertTrue($response->get_data()['success']);
+		$this->assertCount(1, preg_grep('/tags\/' . $_ENV['CONVERTKIT_API_TAG_ID'] . '\/subscribers\/123456$/', array_column($this->requests, 'url')));
+	}
+
+	/**
 	 * Creates a Post with the given Member Content setting.
 	 *
 	 * @since   3.5.5
 	 *
 	 * @param   string $restrict_content   Post's Member Content setting.
+	 * @param   string $post_status        Post status.
 	 * @return  int
 	 */
-	private function createPost($restrict_content)
+	private function createPost($restrict_content, $post_status = 'publish')
 	{
 		return static::factory()->post->create(
 			[
-				'meta_input' => [
+				'post_status' => $post_status,
+				'post_date'   => $post_status === 'future' ? gmdate('Y-m-d H:i:s', time() + DAY_IN_SECONDS) : gmdate('Y-m-d H:i:s'),
+				'meta_input'  => [
 					'_wp_convertkit_post_meta' => [
 						'form'             => '0',
 						'landing_page'     => '',
@@ -207,13 +266,14 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 	 * @since   3.5.5
 	 *
 	 * @param   string $restrict_content   Post's Member Content setting.
+	 * @param   string $post_status        Post status.
 	 * @return  WP_Error|string
 	 */
-	private function verify($restrict_content)
+	private function verify($restrict_content, $post_status = 'publish')
 	{
 		$output_restrict_content = new \ConvertKit_Output_Restrict_Content();
 		$output_restrict_content->initialize_classes();
-		return $output_restrict_content->subscriber_authentication_verify($this->createPost($restrict_content), 'token', '123456');
+		return $output_restrict_content->subscriber_authentication_verify($this->createPost($restrict_content, $post_status), 'token', '123456');
 	}
 
 	/**
