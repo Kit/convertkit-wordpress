@@ -53,7 +53,17 @@ class OutputTagSubscriberTest extends WPTestCase
 		add_filter('pre_http_request', array( $this, 'mockKitAPIRequest' ), 10, 3);
 
 		// Don't run the Plugin's own tagging on the wp action, so only the instance in each test tags.
-		remove_action('wp', array( WP_ConvertKit()->get_class('output'), 'maybe_tag_subscriber' ));
+		// Check every callback, as more than one ConvertKit_Output instance may be hooked.
+		global $wp_filter;
+		if ( isset($wp_filter['wp']) ) {
+			foreach ( $wp_filter['wp']->callbacks as $priority => $callbacks ) {
+				foreach ( $callbacks as $callback ) {
+					if ( is_array($callback['function']) && $callback['function'][0] instanceof \ConvertKit_Output && $callback['function'][1] === 'maybe_tag_subscriber' ) {
+						remove_action('wp', $callback['function'], $priority);
+					}
+				}
+			}
+		}
 
 		// Identify the visitor as a subscriber, using a signed subscriber ID cookie.
 		$_COOKIE['ck_subscriber_id']           = '123';
