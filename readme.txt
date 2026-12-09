@@ -5,7 +5,7 @@ Tags: email subscribers, email newsletter, email marketing, landing page, member
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.1
-Stable tag: 3.5.6
+Stable tag: 3.5.7
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -364,6 +364,9 @@ Please report security bugs found in the source code of the Kit (formerly Conver
 10. Track growth in email subscribers, newsletter performance, landing page conversions, and membership site analytics in real-time
 
 == Changelog ==
+
+### 3.5.7 2026-12-10
+* Updated: WordPress Libraries to 2.9.0
 
 ### 3.5.6 2026-12-07
 * Added: Member Content: Limit log in code requests to 3 per email address every 15 minutes, and incorrect codes to 5 per log in code
