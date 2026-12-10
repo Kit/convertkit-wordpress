@@ -192,14 +192,17 @@ class BlockFormBuilderTest extends WPTestCase
 	 */
 	public function testSubscribeWhenNameFieldRemoved()
 	{
+		// Count existing entries, as earlier tests' entries can persist in the database.
+		$entries = new \ConvertKit_Form_Entries();
+		$total   = $entries->total();
+
 		$this->submit(form_id: $_ENV['CONVERTKIT_API_FORM_ID'], include_name: false);
 
 		// Confirm the subscriber was created without a first name.
 		$this->assertArrayNotHasKey('first_name', $this->requests[0]['body']);
 
 		// Confirm the entry was stored.
-		$entries = new \ConvertKit_Form_Entries();
-		$this->assertEquals(1, $entries->total());
+		$this->assertEquals($total + 1, $entries->total());
 	}
 
 	/**

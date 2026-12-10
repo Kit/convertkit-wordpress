@@ -217,6 +217,11 @@ class ConvertKit_HTML_Parser {
 
 		$parser = new self( $html );
 		foreach ( $parser->xpath->query( '//body//*' ) as $element ) {
+			// Skip anything that isn't an element. //body//* only returns elements, but this narrows the type for PHPStan.
+			if ( ! $element instanceof DOMElement ) {
+				continue;
+			}
+
 			call_user_func( $callback, new ConvertKit_HTML_Parser_Tag( $element ) );
 		}
 
