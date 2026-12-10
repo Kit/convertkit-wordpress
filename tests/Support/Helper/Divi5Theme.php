@@ -10,6 +10,63 @@ namespace Tests\Support\Helper;
 class Divi5Theme extends \Codeception\Module
 {
 	/**
+	 * The browser's capabilities before useEagerPageLoadStrategy() changed them,
+	 * so they can be restored after the test.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @var     null|array
+	 */
+	private $originalCapabilities = null;
+
+	/**
+	 * Restarts the browser so page loads don't wait for external resources (such as Divi's
+	 * Google Fonts), which can delay each page load by Chrome's 5 minute timeout in CI.
+	 * Divi tests wait for the elements they use, so they don't need the full page to load.
+	 *
+	 * Restarting logs out, so call this before logging in.
+	 *
+	 * @since   3.5.7
+	 */
+	public function useEagerPageLoadStrategy()
+	{
+		$webDriver                  = $this->getModule('lucatume\WPBrowser\Module\WPWebDriver');
+		$this->originalCapabilities = $webDriver->_getConfig('capabilities');
+		$webDriver->_restart(
+			[
+				'capabilities' => array_merge(
+					$this->originalCapabilities,
+					[
+						'pageLoadStrategy' => 'eager',
+					]
+				),
+			]
+		);
+	}
+
+	/**
+	 * Restores the browser's capabilities after a test that called useEagerPageLoadStrategy(),
+	 * so later tests wait for pages to fully load.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   \Codeception\TestInterface $test   Test.
+	 */
+	public function _after(\Codeception\TestInterface $test)
+	{
+		if ($this->originalCapabilities === null) {
+			return;
+		}
+
+		$this->getModule('lucatume\WPBrowser\Module\WPWebDriver')->_restart(
+			[
+				'capabilities' => $this->originalCapabilities,
+			]
+		);
+		$this->originalCapabilities = null;
+	}
+
+	/**
 	 * Helper method to create a Divi Page in the WordPress Administration interface.
 	 *
 	 * @since   3.2.1
