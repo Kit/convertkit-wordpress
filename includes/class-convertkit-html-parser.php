@@ -113,12 +113,38 @@ class ConvertKit_HTML_Parser {
 
 		$body = $this->html->getElementsByTagName( 'body' )->item( 0 );
 
+		// Replace attribute values with placeholders, as DOMDocument doesn't escape some attribute values
+		// (e.g. containing &{ or quotes). Later filters such as wptexturize would misread them as markup.
+		$attributes   = array();
+		$placeholders = array();
+		$prefix       = 'kit-attribute-' . bin2hex( random_bytes( 8 ) ) . '-';
+		foreach ( $this->xpath->query( '//body//@*' ) as $index => $attribute ) {
+			// Skip anything that isn't an attribute. //@* only returns attributes, but this narrows the type for PHPStan.
+			if ( ! $attribute instanceof DOMAttr ) {
+				continue;
+			}
+
+			$element              = $attribute->ownerElement; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$attributes[ $index ] = array( $element, $attribute->nodeName, $attribute->value ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+
+			$placeholders[ '"' . $prefix . $index . '"' ] = '"' . htmlspecialchars( $attribute->value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) . '"';
+
+			// Use setAttribute(), as setting the DOMAttr's value would parse entities.
+			$element->setAttribute( $attribute->nodeName, $prefix . $index ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		}
+
 		$html = '';
 		foreach ( $body->childNodes as $child ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 			$html .= $this->html->saveHTML( $child );
 		}
 
-		return $html;
+		// Restore the attribute values, in case the DOMDocument is used again.
+		foreach ( $attributes as $attribute ) {
+			$attribute[0]->setAttribute( $attribute[1], $attribute[2] );
+		}
+
+		// Replace the placeholders with the escaped attribute values.
+		return strtr( $html, $placeholders );
 
 	}
 

@@ -485,6 +485,26 @@ class BlockFormBuilderTest extends WPTestCase
 	}
 
 	/**
+	 * Test that the block's inner HTML attributes aren't changed when rendered and passed through the_content,
+	 * so a Contributor can't use attribute values that DOMDocument doesn't escape to add attributes.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testInnerHTMLAttributesNotMutated()
+	{
+		$html = apply_filters(
+			'the_content',
+			'<!-- wp:convertkit/form-builder --><div class="wp-block-convertkit-form-builder"><!-- wp:paragraph --><p>Newsletter: <abbr title="&amp;{&gt;}">Sign</abbr><abbr title=" autofocus tabindex=1 onfocus=alert(1) x">up</abbr></p><!-- /wp:paragraph --></div><!-- /wp:convertkit/form-builder -->'
+		);
+
+		// Confirm the form was rendered, both abbr elements are output, and no onfocus attribute exists.
+		$parser = new \ConvertKit_HTML_Parser( $html );
+		$this->assertEquals( 1, $parser->xpath->query('//form')->length );
+		$this->assertEquals( 2, $parser->xpath->query('//abbr')->length );
+		$this->assertEquals( 0, $parser->xpath->query('//*[@onfocus]')->length );
+	}
+
+	/**
 	 * Test that the block's settings aren't signed when a Contributor previews their draft, even when the block
 	 * is rendered for a published Post (e.g. within a Query Loop), so the settings can't be submitted.
 	 *
