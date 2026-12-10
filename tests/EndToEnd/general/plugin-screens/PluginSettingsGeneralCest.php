@@ -657,8 +657,8 @@ class PluginSettingsGeneralCest
 		// Click the Save Changes button.
 		$I->click('Save Changes');
 
-		// Wait for the settings to save.
-		$I->waitForElementVisible('#setting-error-settings_updated');
+		// Wait for the settings to save, allowing longer than the default timeout as the screen loads Kit account data.
+		$I->waitForElementVisible('#setting-error-settings_updated', 30);
 
 		// Check that no PHP warnings or notices were output.
 		$I->checkNoWarningsAndNoticesOnScreen($I);
@@ -676,8 +676,8 @@ class PluginSettingsGeneralCest
 		// Click the Save Changes button.
 		$I->click('Save Changes');
 
-		// Wait for the settings to save.
-		$I->waitForElementVisible('#setting-error-settings_updated');
+		// Wait for the settings to save, allowing longer than the default timeout as the screen loads Kit account data.
+		$I->waitForElementVisible('#setting-error-settings_updated', 30);
 
 		// Check that no PHP warnings or notices were output.
 		$I->checkNoWarningsAndNoticesOnScreen($I);

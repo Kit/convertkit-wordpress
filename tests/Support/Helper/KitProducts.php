@@ -39,7 +39,8 @@ class KitProducts extends \Codeception\Module
 		// Click the button to confirm that the Kit modal displays; this confirms
 		// necessary Kit scripts have been loaded.
 		$I->click('a[href="' . $productURL . '"]');
-		$I->seeElementInDOM('iframe[data-active]');
+		// Kit's JS adds the modal's iframe after the click, so wait for it.
+		$I->waitForElement('iframe[data-active]', 30);
 	}
 
 	/**
@@ -130,7 +131,8 @@ class KitProducts extends \Codeception\Module
 		// Click the button to confirm that the Kit modal displays; this confirms
 		// necessary Kit scripts have been loaded.
 		$I->click('a.convertkit-product');
-		$I->seeElementInDOM('iframe[data-active]');
+		// Kit's JS adds the modal's iframe after the click, so wait for it.
+		$I->waitForElement('iframe[data-active]', 30);
 	}
 
 	/**
