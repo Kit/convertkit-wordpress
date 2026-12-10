@@ -1031,17 +1031,20 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 		$fields['convertkit[custom_field_keys]'] = implode( ',', array_unique( $custom_field_keys ) );
 
 		// Sign the block's settings, so they can't be changed when submitted.
-		$fields['convertkit[signature]'] = $this->get_signature(
-			array(
-				'post_id'           => $fields['convertkit[post_id]'],
-				'store_entries'     => $fields['convertkit[store_entries]'],
-				'redirect'          => $fields['convertkit[redirect]'],
-				'form_id'           => $fields['convertkit[form_id]'],
-				'tag_id'            => $fields['convertkit[tag_id]'],
-				'sequence_id'       => $fields['convertkit[sequence_id]'],
-				'custom_field_keys' => $fields['convertkit[custom_field_keys]'],
-			)
-		);
+		// Unsigned settings fail the signature check when submitted.
+		if ( $this->can_sign_settings() ) {
+			$fields['convertkit[signature]'] = $this->get_signature(
+				array(
+					'post_id'           => $fields['convertkit[post_id]'],
+					'store_entries'     => $fields['convertkit[store_entries]'],
+					'redirect'          => $fields['convertkit[redirect]'],
+					'form_id'           => $fields['convertkit[form_id]'],
+					'tag_id'            => $fields['convertkit[tag_id]'],
+					'sequence_id'       => $fields['convertkit[sequence_id]'],
+					'custom_field_keys' => $fields['convertkit[custom_field_keys]'],
+				)
+			);
+		}
 
 		return $fields;
 
@@ -1100,6 +1103,39 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 
 		// Permit if the user can edit the Post e.g. previewing their own draft.
 		return current_user_can( 'edit_post', $post_id );
+
+	}
+
+	/**
+	 * Returns whether the block's settings can be signed, which is when the block is displayed on
+	 * published content, or to a user who could publish it. This prevents a Contributor obtaining a
+	 * signature for block settings that haven't been reviewed, such as through a draft's preview.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @return  bool
+	 */
+	private function can_sign_settings() {
+
+		// Don't sign blocks rendered by the REST API, such as the block renderer used by the block editor.
+		if ( ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( function_exists( 'wp_is_rest_endpoint' ) && wp_is_rest_endpoint() ) ) {
+			return false;
+		}
+
+		// Sign blocks displayed on requests that aren't for a single Post, such as archives.
+		$queried_object = get_queried_object();
+		if ( ! $queried_object instanceof WP_Post ) {
+			return true;
+		}
+
+		// Sign blocks displayed on a published, publicly viewable Post that isn't being previewed.
+		if ( ! is_preview() && $queried_object->post_status === 'publish' && is_post_type_viewable( $queried_object->post_type ) ) {
+			return true;
+		}
+
+		// Sign blocks displayed to a user who can publish the Post, as they could publish the block's settings anyway.
+		$post_type = get_post_type_object( $queried_object->post_type );
+		return $post_type && current_user_can( $post_type->cap->publish_posts );
 
 	}
 

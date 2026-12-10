@@ -722,6 +722,166 @@ class BlockFormBuilderTest extends WPTestCase
 	}
 
 	/**
+	 * Test that the block's settings aren't signed when a Contributor previews their draft, even when the block
+	 * is rendered for a published Post (e.g. within a Query Loop), so the settings can't be submitted.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testSettingsNotSignedInContributorDraftPreview()
+	{
+		$published_id   = static::factory()->post->create([ 'post_status' => 'publish' ]);
+		$contributor_id = static::factory()->user->create([ 'role' => 'contributor' ]);
+		$draft_id       = static::factory()->post->create(
+			[
+				'post_status' => 'draft',
+				'post_author' => $contributor_id,
+			]
+		);
+
+		// Preview the draft as the Contributor.
+		wp_set_current_user($contributor_id);
+		$this->go_to(
+			add_query_arg(
+				[
+					'p'       => $draft_id,
+					'preview' => 'true',
+				],
+				home_url('/')
+			)
+		);
+		$this->assertTrue(is_preview());
+
+		// Render the block as a Query Loop would, with the published Post as the global Post.
+		$fields = $this->getHiddenFields($published_id, $this->getSettings());
+		$this->assertEquals($published_id, $fields['post_id']);
+		$this->assertArrayNotHasKey('signature', $fields);
+
+		// Confirm submitting the settings as a visitor is rejected, with no requests to Kit and no redirect.
+		$this->assertFalse($this->submitFields($fields, 0));
+		$this->assertCount(0, $this->requests);
+		$this->assertEquals('convertkit_block_form_builder_invalid_signature', $this->block->error->get_error_code());
+	}
+
+	/**
+	 * Test that the block's settings aren't signed when rendered by the REST API, such as a draft's
+	 * rendered content, which may include a Query Loop rendering the block for a published Post.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testSettingsNotSignedInRESTAPI()
+	{
+		$contributor_id = static::factory()->user->create([ 'role' => 'contributor' ]);
+		$draft_id       = static::factory()->post->create(
+			[
+				'post_status'  => 'draft',
+				'post_author'  => $contributor_id,
+				'post_content' => '<!-- wp:convertkit/form-builder {"tag_id":"' . $_ENV['CONVERTKIT_API_TAG_ID'] . '","redirect":"https://example.com"} --><div class="wp-block-convertkit-form-builder"><input type="email" name="convertkit[email]" /></div><!-- /wp:convertkit/form-builder -->',
+			]
+		);
+
+		// Fetch the draft's rendered content as the Contributor.
+		wp_set_current_user($contributor_id);
+		$response = rest_get_server()->dispatch(new \WP_REST_Request('GET', '/wp/v2/posts/' . $draft_id));
+
+		// Confirm the form is rendered, without a signature.
+		$this->assertSame(200, $response->get_status());
+		$this->assertStringContainsString('name="convertkit[post_id]"', $response->get_data()['content']['rendered']);
+		$this->assertStringNotContainsString('name="convertkit[signature]"', $response->get_data()['content']['rendered']);
+	}
+
+	/**
+	 * Test that the block's settings are signed, and can be submitted by a visitor, when viewing a published Post.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testSettingsSignedForPublishedPost()
+	{
+		$published_id = static::factory()->post->create([ 'post_status' => 'publish' ]);
+
+		wp_set_current_user(0);
+		$this->go_to(get_permalink($published_id));
+
+		$fields = $this->getHiddenFields($published_id, $this->getSettings());
+		$this->assertArrayHasKey('signature', $fields);
+		$this->assertTrue($this->submitFields($fields, 0));
+	}
+
+	/**
+	 * Test that the block's settings are signed when a user who can publish the Post previews it.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testSettingsSignedInPreviewForUserWhoCanPublish()
+	{
+		$author_id = static::factory()->user->create([ 'role' => 'author' ]);
+		$draft_id  = static::factory()->post->create(
+			[
+				'post_status' => 'draft',
+				'post_author' => $author_id,
+			]
+		);
+
+		wp_set_current_user($author_id);
+		$this->go_to(
+			add_query_arg(
+				[
+					'p'       => $draft_id,
+					'preview' => 'true',
+				],
+				home_url('/')
+			)
+		);
+		$this->assertTrue(is_preview());
+
+		$fields = $this->getHiddenFields($draft_id, $this->getSettings());
+		$this->assertArrayHasKey('signature', $fields);
+		$this->assertTrue($this->submitFields($fields, $author_id));
+	}
+
+	/**
+	 * Returns block settings that subscribe, tag and redirect.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @return  array
+	 */
+	private function getSettings()
+	{
+		return [
+			'form_id'       => 0,
+			'tag_id'        => (int) $_ENV['CONVERTKIT_API_TAG_ID'],
+			'sequence_id'   => 0,
+			'store_entries' => true,
+			'redirect'      => 'https://example.com',
+		];
+	}
+
+	/**
+	 * Submits the given hidden fields with an email address as the given user, returning whether
+	 * the block redirected, meaning the subscriber was subscribed.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   array $fields     Hidden fields.
+	 * @param   int   $user_id    User ID to submit as (0 for a visitor).
+	 * @return  bool
+	 */
+	private function submitFields($fields, $user_id)
+	{
+		wp_set_current_user($user_id);
+		$_REQUEST['_wpnonce']   = wp_create_nonce('convertkit_block_form_builder');
+		$_REQUEST['convertkit'] = array_merge($fields, [ 'email' => 'kit@example.com' ]);
+
+		try {
+			$this->block->maybe_subscribe();
+		} catch ( \Exception $e ) {
+			return $e->getMessage() === 'redirect';
+		}
+
+		return false;
+	}
+
+	/**
 	 * Submits the Form Builder block with the given Form, Tag and Sequence IDs, using the
 	 * hidden fields output by the block.
 	 *
