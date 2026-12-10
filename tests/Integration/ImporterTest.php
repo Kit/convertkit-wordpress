@@ -338,6 +338,43 @@ class ImporterTest extends WPTestCase
 	}
 
 	/**
+	 * Test that the replace_blocks_in_post() method doesn't fatal when a Post contains an ActiveCampaign form block
+	 * with invalid JSON attributes, and still replaces valid ActiveCampaign form blocks.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testActiveCampaignReplaceBlocksInPostWithInvalidBlockAttributes()
+	{
+		// Initialize the class we want to test.
+		$this->importer = new \ConvertKit_Admin_Importer_ActiveCampaign();
+
+		// Create a Post with an ActiveCampaign form block with invalid JSON attributes (trailing comma), and a valid one.
+		// The content is stored directly, as kses would otherwise remove the invalid attributes on save.
+		$postID = $this->factory->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_title'  => 'ActiveCampaign: Replace Blocks in Post with Invalid Block Attributes',
+			]
+		);
+		global $wpdb;
+		$wpdb->update(
+			$wpdb->posts,
+			[ 'post_content' => '<!-- wp:activecampaign-form/activecampaign-form-block {"formId":1,} /--><!-- wp:activecampaign-form/activecampaign-form-block {"formId":1} /-->' ],
+			[ 'ID' => $postID ]
+		);
+		clean_post_cache( $postID );
+
+		// Replace the blocks in the post.
+		$this->importer->replace_blocks_in_post( $postID, 1, $_ENV['CONVERTKIT_API_FORM_ID'] );
+
+		// Confirm the valid block was replaced with the Kit form block, and the invalid block was left as an ActiveCampaign block.
+		$post_content = get_post_field( 'post_content', $postID );
+		$this->assertStringContainsString( '<!-- wp:convertkit/form {"form":"' . $_ENV['CONVERTKIT_API_FORM_ID'] . '"} /-->', $post_content );
+		$this->assertStringContainsString( '<!-- wp:activecampaign-form/activecampaign-form-block', $post_content );
+	}
+
+	/**
 	 * Test that the get_form_ids_from_content() method returns AWeber form shortcode Form IDs
 	 * ignoring any other shortcodes.
 	 *
