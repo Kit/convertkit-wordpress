@@ -101,6 +101,11 @@ class ConvertKit_Output {
 			return;
 		}
 
+		// Bail if the Post is being previewed or isn't public, so a non-public Post's setting (e.g. a Contributor's draft) can't be used to tag.
+		if ( is_preview() || get_post_status( $post_id ) !== 'publish' || ! is_post_type_viewable( get_post_type( $post_id ) ) ) {
+			return;
+		}
+
 		// Get Settings, if they have not yet been loaded.
 		if ( ! $this->settings ) {
 			$this->settings = new ConvertKit_Settings();
