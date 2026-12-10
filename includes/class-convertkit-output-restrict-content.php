@@ -924,6 +924,11 @@ class ConvertKit_Output_Restrict_Content {
 	 */
 	private function maybe_tag_verified_subscriber( $post_id, $signed_subscriber_id ) {
 
+		// Bail if the Post isn't public, so a non-public Post's Tag (e.g. a Contributor's draft) can't be applied.
+		if ( ! $this->is_post_public( $post_id ) ) {
+			return false;
+		}
+
 		// Get the resource type and ID from the Post's settings.
 		$this->post_id       = absint( $post_id );
 		$this->resource_type = $this->get_resource_type();
