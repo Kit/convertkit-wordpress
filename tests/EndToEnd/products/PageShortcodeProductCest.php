@@ -240,7 +240,8 @@ class PageShortcodeProductCest
 
 		// Confirm the discount code has been applied.
 		$I->switchToIFrame('iframe[data-active]');
-		$I->waitForElementVisible('.formkit-main');
+		// The checkout loads from Kit, so allow longer than the default timeout.
+		$I->waitForElementVisible('.formkit-main', 30);
 		$I->see('$0.00');
 
 		// Switch back to main window.
@@ -289,7 +290,8 @@ class PageShortcodeProductCest
 
 		// Confirm the discount code is not valid, but the modal displays so the user can still purchase.
 		$I->switchToIFrame('iframe[data-active]');
-		$I->waitForElementVisible('.formkit-main');
+		// The checkout loads from Kit, so allow longer than the default timeout.
+		$I->waitForElementVisible('.formkit-main', 30);
 		$I->see('The coupon is not valid.');
 
 		// Switch back to main window.
@@ -339,7 +341,8 @@ class PageShortcodeProductCest
 
 		// Confirm the checkout step is displayed.
 		$I->switchToIFrame('iframe[data-active]');
-		$I->waitForElementVisible('.formkit-main');
+		// The checkout loads from Kit, so allow longer than the default timeout.
+		$I->waitForElementVisible('.formkit-main', 30);
 		$I->see('Order Summary');
 
 		// Switch back to main window.
