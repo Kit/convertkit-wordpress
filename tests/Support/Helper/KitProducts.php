@@ -39,7 +39,8 @@ class KitProducts extends \Codeception\Module
 		// Click the button to confirm that the Kit modal displays; this confirms
 		// necessary Kit scripts have been loaded.
 		$I->click('a[href="' . $productURL . '"]');
-		$I->seeElementInDOM('iframe[data-active]');
+		// Kit's JS adds the modal's iframe after the click, so wait for it.
+		$I->waitForElement('iframe[data-active]', 30);
 	}
 
 	/**
@@ -130,7 +131,8 @@ class KitProducts extends \Codeception\Module
 		// Click the button to confirm that the Kit modal displays; this confirms
 		// necessary Kit scripts have been loaded.
 		$I->click('a.convertkit-product');
-		$I->seeElementInDOM('iframe[data-active]');
+		// Kit's JS adds the modal's iframe after the click, so wait for it.
+		$I->waitForElement('iframe[data-active]', 30);
 	}
 
 	/**
@@ -145,5 +147,34 @@ class KitProducts extends \Codeception\Module
 	{
 		// Confirm that the block does not display.
 		$I->dontSeeElementInDOM('div.wp-block-button a.convertkit-product');
+	}
+
+	/**
+	 * Switches to the Kit Product modal's iframe and waits for the checkout to render.
+	 * Kit's checkout occasionally doesn't render, so reload the page and open the modal again once if it doesn't.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function waitForProductCheckout($I)
+	{
+		$I->switchToIFrame('iframe[data-active]');
+
+		// The checkout loads from Kit, so allow longer than the default timeout.
+		try {
+			$I->waitForElementVisible('.formkit-main', 30);
+			return;
+		} catch ( \Throwable $e ) {
+			codecept_debug('Kit checkout did not render, so reopening it: ' . $e->getMessage());
+		}
+
+		// Reload the page and open the modal again.
+		$I->switchToIFrame();
+		$I->reloadPage();
+		$I->click('a.convertkit-product');
+		$I->waitForElement('iframe[data-active]', 30);
+		$I->switchToIFrame('iframe[data-active]');
+		$I->waitForElementVisible('.formkit-main', 30);
 	}
 }

@@ -149,6 +149,8 @@ class ConvertKit_Output_Restrict_Content {
 		add_action( 'template_redirect', array( $this, 'maybe_restrict_attachment' ), 1 );
 		add_filter( 'oembed_response_data', array( $this, 'maybe_restrict_oembed_attachment' ), 10, 2 );
 		add_action( 'pre_get_posts', array( $this, 'maybe_exclude_restricted_search_results' ) );
+		add_action( 'pre_get_posts', array( $this, 'maybe_exclude_restricted_attachments' ) );
+		add_filter( 'posts_where', array( $this, 'maybe_exclude_restricted_attachments_where' ), 10, 2 );
 		add_filter( 'render_block_data', array( $this, 'maybe_restrict_latest_posts_block' ) );
 		add_filter( 'posts_where', array( $this, 'maybe_exclude_restricted_search_results_where' ), 10, 2 );
 		add_filter( 'get_previous_post_where', array( $this, 'maybe_change_previous_post_where_clause' ), 10, 5 );
@@ -1124,6 +1126,136 @@ class ConvertKit_Output_Restrict_Content {
 		$wp_query->is_comment_feed = false;
 		$wp_query->is_embed        = false;
 		$GLOBALS['post']           = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		// Stop WordPress redirecting the request to the attachment's permalink or file (e.g. for ?attachment_id=),
+		// which would disclose its file name.
+		remove_action( 'template_redirect', 'redirect_canonical' );
+
+	}
+
+	/**
+	 * Excludes attachments of Posts restricted by Member Content that the visitor cannot view from
+	 * REST API and frontend attachment queries, so their file name, type or upload date can't be
+	 * discovered using the query's filters (e.g. /wp-json/wp/v2/media?parent=&search=).
+	 *
+	 * @since   3.5.8
+	 *
+	 * @param   WP_Query $query  Query.
+	 */
+	public function maybe_exclude_restricted_attachments( $query ) {
+
+		// Bail if this isn't a REST API request or the frontend's main query, so e.g. galleries in a
+		// restricted Post's preview still display their images.
+		$is_rest_request = ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( function_exists( 'wp_is_rest_endpoint' ) && wp_is_rest_endpoint() );
+		if ( ! $is_rest_request && ( is_admin() || ! $query->is_main_query() ) ) {
+			return;
+		}
+
+		// Bail if this is a single attachment's page, as maybe_restrict_attachment() displays a 404 for it.
+		if ( $query->is_singular() ) {
+			return;
+		}
+
+		// Bail if the query doesn't include attachments.
+		$post_types = (array) $query->get( 'post_type' );
+		if ( ! in_array( 'attachment', $post_types, true ) && ! in_array( 'any', $post_types, true ) ) {
+			return;
+		}
+
+		// Initialize classes, if this query runs before the init hook.
+		if ( ! $this->restrict_content_settings ) {
+			$this->initialize_classes();
+		}
+
+		// Bail if no restricted Posts need their attachments excluded.
+		$post_ids = $this->get_restricted_post_ids();
+		if ( empty( $post_ids ) ) {
+			return;
+		}
+
+		// Store the restricted Posts, so maybe_exclude_restricted_attachments_where() excludes their attachments,
+		// as WordPress ignores post_parent__not_in when post_parent__in (e.g. the REST API's parent parameter) is used.
+		$query->set( 'convertkit_restrict_content_excluded_parent_ids', $post_ids );
+
+		// Also exclude using post_parent__not_in, for queries that suppress filters and therefore don't run posts_where.
+		$query->set( 'post_parent__not_in', array_merge( (array) $query->get( 'post_parent__not_in' ), $post_ids ) );
+
+	}
+
+	/**
+	 * Adds a WHERE clause excluding the attachments of Posts restricted by Member Content that the visitor
+	 * cannot view, as defined by maybe_exclude_restricted_attachments().
+	 *
+	 * @since   3.5.8
+	 *
+	 * @param   string   $where  WHERE clause.
+	 * @param   WP_Query $query  Query.
+	 * @return  string
+	 */
+	public function maybe_exclude_restricted_attachments_where( $where, $query ) {
+
+		global $wpdb;
+
+		// Bail if no attachments need to be excluded.
+		$excluded_parent_ids = $query->get( 'convertkit_restrict_content_excluded_parent_ids' );
+		if ( empty( $excluded_parent_ids ) ) {
+			return $where;
+		}
+
+		return $where . ' AND ' . $wpdb->posts . '.post_parent NOT IN (' . implode( ',', array_map( 'absint', $excluded_parent_ids ) ) . ')';
+
+	}
+
+	/**
+	 * Returns the IDs of Posts restricted by Member Content that the visitor cannot view.
+	 *
+	 * @since   3.5.8
+	 *
+	 * @return  array
+	 */
+	private function get_restricted_post_ids() {
+
+		// Find Posts that have the Member Content setting defined.
+		$post_ids = get_posts(
+			array(
+				'post_type'      => convertkit_get_supported_restrict_content_post_types(),
+				'post_status'    => 'any',
+				'fields'         => 'ids',
+				'posts_per_page' => -1,
+				'no_found_rows'  => true,
+				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+					array(
+						'key'     => '_wp_convertkit_post_meta',
+						'value'   => 's:16:"restrict_content";s:0:""',
+						'compare' => 'NOT LIKE',
+					),
+				),
+			)
+		);
+
+		// Load Post meta in a single query, as each Post's Member Content setting is checked below.
+		update_meta_cache( 'post', $post_ids );
+
+		// Keep the Post being checked by can_view_post(), as the checks below change it.
+		$post_id       = $this->post_id;
+		$post_settings = $this->post_settings;
+		$resource_id   = $this->resource_id;
+
+		$restricted_post_ids = array();
+		foreach ( $post_ids as $id ) {
+			// Skip if the user can edit or the visitor can view the Post.
+			if ( current_user_can( 'edit_post', $id ) || $this->can_view_post( $id ) ) {
+				continue;
+			}
+
+			$restricted_post_ids[] = $id;
+		}
+
+		$this->post_id       = $post_id;
+		$this->post_settings = $post_settings;
+		$this->resource_id   = $resource_id;
+
+		return $restricted_post_ids;
 
 	}
 

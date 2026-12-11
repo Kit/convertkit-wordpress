@@ -117,7 +117,8 @@ class ContactForm7FormCest
 
 		// Confirm that the subscriber is inactive, as a form was used.
 		// This honors a Form's double optin setting.
-		$I->assertEquals('inactive', $subscriber['state']);
+		// Kit marks the subscriber as bounced if the confirmation email to the test address has already bounced.
+		$I->assertContains($subscriber['state'], [ 'inactive', 'bounced' ]);
 
 		// Check that the subscriber has the expected form and referrer value set.
 		$I->apiCheckSubscriberHasForm(
@@ -367,7 +368,7 @@ class ContactForm7FormCest
 		// Wait for Creator Network Recommendations modal to display.
 		$I->waitForElementVisible('.formkit-modal');
 		$I->switchToIFrame('.formkit-modal iframe');
-		$I->waitForElementVisible('main[data-component="Page"]');
+		$I->waitForElementVisible('main[data-component="Page"]', 30);
 
 		// Switch back to main window.
 		$I->switchToIFrame();

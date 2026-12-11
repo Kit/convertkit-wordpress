@@ -185,23 +185,27 @@ class PageBlockBroadcastsCest
 		$I->dontSeeElementInDOM('#convertkit_broadcasts_paginate_label_next');
 
 		// Enable 'Display read more links' and confirm the conditional field displays.
-		$I->click("//label[normalize-space(text())='Display read more links']/preceding-sibling::span/input");
+		// Wait for the label, as the toggle's input is transparent, then use checkOption() and uncheckOption(),
+		// which only click if the toggle isn't already in the required state.
+		$I->waitForElementVisible("//label[normalize-space(text())='Display read more links']");
+		$I->checkOption("//label[normalize-space(text())='Display read more links']/preceding-sibling::span/input");
 		$I->waitForElementVisible('#convertkit_broadcasts_read_more_label');
 
 		// Disable 'Display read more links' to confirm the conditional field is hidden.
-		$I->click("//label[normalize-space(text())='Display read more links']/preceding-sibling::span/input");
+		$I->uncheckOption("//label[normalize-space(text())='Display read more links']/preceding-sibling::span/input");
 		$I->waitForElementNotVisible('#convertkit_broadcasts_read_more_label');
 
 		// Click Pagination Tab to show settings.
 		$I->click('Pagination', '.interface-interface-skeleton__sidebar[aria-label="Editor settings"]');
 
-		// Enable 'Display pagination' and confirm the conditional fields display.
-		$I->click("//label[normalize-space(text())='Display pagination']/preceding-sibling::span/input");
+		// Enable 'Display pagination' and confirm the conditional fields display, waiting for the panel to open first.
+		$I->waitForElementVisible("//label[normalize-space(text())='Display pagination']");
+		$I->checkOption("//label[normalize-space(text())='Display pagination']/preceding-sibling::span/input");
 		$I->waitForElementVisible('#convertkit_broadcasts_paginate_label_prev');
 		$I->waitForElementVisible('#convertkit_broadcasts_paginate_label_next');
 
 		// Disable 'Display pagination' to confirm the conditional fields are hidden.
-		$I->click("//label[normalize-space(text())='Display pagination']/preceding-sibling::span/input");
+		$I->uncheckOption("//label[normalize-space(text())='Display pagination']/preceding-sibling::span/input");
 		$I->waitForElementNotVisible('#convertkit_broadcasts_paginate_label_prev');
 		$I->waitForElementNotVisible('#convertkit_broadcasts_paginate_label_next');
 

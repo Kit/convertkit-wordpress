@@ -446,10 +446,91 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 		$data       = $this->getRESTAPIPost( '/wp/v2/media/' . $attachment_id );
 		$collection = $this->getRESTAPIPost( '/wp/v2/media', [ 'include' => [ $attachment_id ] ] );
 
-		// Assert only the attachment's ID is returned.
+		// Assert only the attachment's ID is returned, and the attachment is excluded from collections.
 		$this->assertSame( [ 'id' => $attachment_id ], $data );
+		$this->assertSame( [], $collection );
+	}
+
+	/**
+	 * Test that the WordPress REST API excludes an attachment attached to a Post restricted by Member Content
+	 * from media collections requested by a visitor, including the total count, so its file name, type
+	 * and upload date can't be discovered using the collection's filters.
+	 *
+	 * @since   3.5.8
+	 */
+	public function testRESTAPIAttachmentsCollectionExcludesRestrictedAttachments()
+	{
+		// Create an attachment attached to a restricted Post.
+		$post_id       = $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' );
+		$attachment_id = $this->createAttachment( $post_id );
+
+		// Request attachments as a visitor, using each filter that could disclose the attachment's details.
+		$filters = [
+			[ 'parent' => [ $post_id ] ],
+			[
+				'include' => [ $attachment_id ],
+				'search'  => 'member-content',
+			],
+			[
+				'include'   => [ $attachment_id ],
+				'mime_type' => 'application/pdf',
+			],
+			[
+				'include' => [ $attachment_id ],
+				'after'   => '2000-01-01T00:00:00',
+			],
+		];
+		foreach ( $filters as $params ) {
+			$response = $this->dispatchRESTAPIRequest( '/wp/v2/media', $params );
+
+			// Assert the attachment is excluded from the results and the total count.
+			$this->assertSame( [], $response->get_data() );
+			$this->assertSame( 0, $response->get_headers()['X-WP-Total'] );
+		}
+	}
+
+	/**
+	 * Test that the WordPress REST API includes an attachment attached to a Post restricted by Member Content
+	 * in media collections requested by a user who can edit the Post.
+	 *
+	 * @since   3.5.8
+	 */
+	public function testRESTAPIAttachmentsCollectionIncludesRestrictedAttachmentsForEditor()
+	{
+		// Create an attachment attached to a restricted Post.
+		$post_id       = $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' );
+		$attachment_id = $this->createAttachment( $post_id );
+
+		// Request the Post's attachments as an editor.
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$collection = $this->getRESTAPIPost( '/wp/v2/media', [ 'parent' => [ $post_id ] ] );
+
+		// Assert the attachment is returned.
 		$this->assertCount( 1, $collection );
-		$this->assertSame( [ 'id' => $attachment_id ], $collection[0] );
+		$this->assertSame( $attachment_id, $collection[0]['id'] );
+		$this->assertArrayHasKey( 'source_url', $collection[0] );
+	}
+
+	/**
+	 * Test that the WordPress REST API includes an attachment attached to a Post that is not
+	 * restricted by Member Content in media collections.
+	 *
+	 * @since   3.5.8
+	 */
+	public function testRESTAPIAttachmentsCollectionIncludesUnrestrictedAttachments()
+	{
+		// Create an attachment attached to a restricted Post, and one attached to a Post that isn't restricted.
+		$this->createAttachment( $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' ) );
+		$post_id       = static::factory()->post->create( [ 'post_content' => '<p>Public content.</p>' ] );
+		$attachment_id = $this->createAttachment( $post_id );
+
+		// Request the Post's attachments as a visitor.
+		$collection = $this->getRESTAPIPost( '/wp/v2/media', [ 'parent' => [ $post_id ] ] );
+
+		// Assert the attachment is returned.
+		$this->assertCount( 1, $collection );
+		$this->assertSame( $attachment_id, $collection[0]['id'] );
+		$this->assertArrayHasKey( 'source_url', $collection[0] );
 	}
 
 	/**
@@ -696,13 +777,27 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 	 */
 	private function getRESTAPIPost( $route, $params = [] )
 	{
-		$request = new \WP_REST_Request( 'GET', $route );
-		$request->set_query_params( $params );
-		$response = rest_get_server()->dispatch( $request );
+		$response = $this->dispatchRESTAPIRequest( $route, $params );
 
 		// Assert response is successful.
 		$this->assertSame( 200, $response->get_status() );
 
 		return $response->get_data();
+	}
+
+	/**
+	 * Sends a GET request to the given WordPress REST API route, returning the response.
+	 *
+	 * @since   3.5.8
+	 *
+	 * @param   string $route  REST API route.
+	 * @param   array  $params Request parameters.
+	 * @return  \WP_REST_Response
+	 */
+	private function dispatchRESTAPIRequest( $route, $params = [] )
+	{
+		$request = new \WP_REST_Request( 'GET', $route );
+		$request->set_query_params( $params );
+		return rest_get_server()->dispatch( $request );
 	}
 }
