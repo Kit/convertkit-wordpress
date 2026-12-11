@@ -313,8 +313,10 @@ class ConvertKit_Admin_Settings {
 
 		// If no Access Token exists, register a settings section that shows a button
 		// to start the OAuth authentication flow.
+		// Also register it when reconnecting, so it can exchange Kit's authorization code, or start
+		// OAuth if the Kit App Store app server requests it.
 		$settings = new ConvertKit_Settings();
-		if ( ! $settings->has_access_and_refresh_token() ) {
+		if ( ! $settings->has_access_and_refresh_token() || filter_has_var( INPUT_GET, 'code' ) || filter_has_var( INPUT_GET, 'kit_app_connect' ) ) {
 			// Just register the OAuth screen.
 			$sections = array(
 				'oauth' => new ConvertKit_Admin_Section_OAuth(),

@@ -39,6 +39,39 @@ if ( ! $settings ) {
 	return;
 }
 
+// Must match CONVERTKIT_OAUTH_CLIENT_ID and CONVERTKIT_APP_SERVER_URL in wp-convertkit.php.
+$convertkit_client_id      = 'HXZlOCj-K5r0ufuWCtyoyo3f688VmMAYSsKg1eGvw0Y';
+$convertkit_app_server_url = 'https://wordpress-app.kit.com';
+
+// Unregister this site from the Kit App Store app server.
+// If other sites are still connected, don't revoke the tokens, as this would uninstall the Kit app for all sites.
+if ( array_key_exists( 'access_token', $settings ) && ! empty( $settings['access_token'] ) ) {
+	$convertkit_response = wp_remote_request(
+		$convertkit_app_server_url . '/api/sites',
+		array(
+			'method'  => 'DELETE',
+			'timeout' => 5,
+			'headers' => array(
+				'Accept'       => 'application/json',
+				'Content-Type' => 'application/json',
+			),
+			'body'    => wp_json_encode(
+				array(
+					'site_url'     => get_site_url(),
+					'client_id'    => $convertkit_client_id,
+					'access_token' => $settings['access_token'],
+				)
+			),
+		)
+	);
+
+	$convertkit_body = json_decode( wp_remote_retrieve_body( $convertkit_response ), true );
+	if ( ! empty( $convertkit_body['remaining_sites'] ) ) {
+		$settings['access_token']  = '';
+		$settings['refresh_token'] = '';
+	}
+}
+
 // Revoke Access Token.
 if ( array_key_exists( 'access_token', $settings ) && ! empty( $settings['access_token'] ) ) {
 	wp_remote_post(
@@ -48,7 +81,7 @@ if ( array_key_exists( 'access_token', $settings ) && ! empty( $settings['access
 				'Content-Type' => 'application/x-www-form-urlencoded',
 			),
 			'body'    => array(
-				'client_id'       => 'HXZlOCj-K5r0ufuWCtyoyo3f688VmMAYSsKg1eGvw0Y',
+				'client_id'       => $convertkit_client_id,
 				'token'           => $settings['access_token'],
 				'token_type_hint' => 'access_token',
 			),
@@ -66,7 +99,7 @@ if ( array_key_exists( 'refresh_token', $settings ) && ! empty( $settings['refre
 				'Content-Type' => 'application/x-www-form-urlencoded',
 			),
 			'body'    => array(
-				'client_id'       => 'HXZlOCj-K5r0ufuWCtyoyo3f688VmMAYSsKg1eGvw0Y',
+				'client_id'       => $convertkit_client_id,
 				'token'           => $settings['refresh_token'],
 				'token_type_hint' => 'refresh_token',
 			),
@@ -76,11 +109,12 @@ if ( array_key_exists( 'refresh_token', $settings ) && ! empty( $settings['refre
 }
 
 // Remove credentials from settings.
-$settings['access_token']  = '';
-$settings['refresh_token'] = '';
-$settings['token_expires'] = '';
-$settings['api_key']       = '';
-$settings['api_secret']    = '';
+$settings['access_token']           = '';
+$settings['refresh_token']          = '';
+$settings['token_expires']          = '';
+$settings['api_key']                = '';
+$settings['api_secret']             = '';
+$settings['app_server_site_secret'] = '';
 
 // Save settings.
 update_option( '_wp_convertkit_settings', $settings );

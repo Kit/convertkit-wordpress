@@ -45,6 +45,10 @@ class WPQuickEdit extends \Codeception\Module
 
 		// Click Update.
 		$I->click('Update');
+
+		// Wait for the AJAX save to finish, which closes the Quick Edit row and redraws the Post's row.
+		$I->waitForElementNotVisible('tr#edit-' . $postID);
+		$I->waitForElementVisible('tr#post-' . $postID);
 	}
 
 	/**

@@ -86,6 +86,7 @@ class KitPlugin extends \Codeception\Module
 		$defaults = [
 			'access_token'                       => $_ENV['CONVERTKIT_OAUTH_ACCESS_TOKEN'],
 			'refresh_token'                      => $_ENV['CONVERTKIT_OAUTH_REFRESH_TOKEN'],
+			'app_server_site_secret'             => 'testAppServerSiteSecret',
 			'debug'                              => 'on',
 			'no_scripts'                         => '',
 			'no_css'                             => '',
@@ -934,8 +935,8 @@ class KitPlugin extends \Codeception\Module
 		// Switch to the window that just opened.
 		$I->switchToWindow('convertkit_popup_window');
 
-		// Confirm that the OAuth login page is displayed.
-		$I->waitForElementVisible('main[data-component="Page"]');
+		// Confirm that the OAuth login page is displayed, allowing longer than the default timeout as it loads from Kit.
+		$I->waitForElementVisible('main[data-component="Page"]', 30);
 
 		// Enter OAuth details as if we completed OAuth.
 		$I->setupKitPlugin($I);

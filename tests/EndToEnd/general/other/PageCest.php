@@ -51,21 +51,12 @@ class PageCest
 		// Check that an expected message is displayed.
 		$I->see('For the Kit Plugin to function, please connect your Kit account.');
 
-		// Check that a link to the OAuth auth screen exists.
-		$I->seeInSource('<a href="https://app.kit.com/oauth/authorize?client_id=' . $_ENV['CONVERTKIT_OAUTH_CLIENT_ID'] . '&amp;response_type=code&amp;redirect_uri=' . urlencode( $_ENV['KIT_OAUTH_REDIRECT_URI'] ) );
-
-		// Check the state parameter returns to the settings screen, with a nonce.
-		$state = $I->apiDecodeStateFromOAuthURL($I->grabAttributeFrom('#wp-convertkit-meta-box a[href*="oauth/authorize"]', 'href'));
-		$I->assertEquals($_ENV['CONVERTKIT_OAUTH_CLIENT_ID'], $state['client_id']);
-		$I->assertStringStartsWith($_ENV['WORDPRESS_URL'] . '/wp-admin/options-general.php?page=_wp_convertkit_settings', $state['return_to']);
-		$I->assertStringContainsString('&nonce=', $state['return_to']);
-
-		// Click the link.
-		$I->click('connect your Kit account.');
-
-		// Confirm the Kit hosted OAuth login screen is displayed.
-		$I->waitForElementVisible('body.sessions');
-		$I->seeInSource('oauth/authorize?client_id=' . $_ENV['CONVERTKIT_OAUTH_CLIENT_ID']);
+		// Check the link starts connecting through the Kit App Store app server, returning to the settings screen.
+		$I->seeAppServerConnectURL(
+			$I,
+			$I->grabAttributeFrom('#wp-convertkit-meta-box a[href*="/connect/start"]', 'href'),
+			$_ENV['WORDPRESS_URL'] . '/wp-admin/options-general.php?page=_wp_convertkit_settings'
+		);
 
 		// Deactivate Classic Editor Plugin.
 		$I->deactivateThirdPartyPlugin($I, 'classic-editor');

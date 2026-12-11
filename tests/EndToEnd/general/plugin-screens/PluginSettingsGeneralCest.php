@@ -73,21 +73,87 @@ class PluginSettingsGeneralCest
 		$I->see('Connect');
 		$I->dontSee('Disconnect');
 
-		// Check that a link to the OAuth auth screen exists.
-		$I->seeInSource('<a href="https://app.kit.com/oauth/authorize?client_id=' . $_ENV['CONVERTKIT_OAUTH_CLIENT_ID'] . '&amp;response_type=code&amp;redirect_uri=' . urlencode( $_ENV['KIT_OAUTH_REDIRECT_URI'] ) );
+		// Check the Connect button starts connecting through the Kit App Store app server, returning to the settings screen.
+		$I->seeAppServerConnectURL(
+			$I,
+			$I->grabAttributeFrom('a.button-primary[href*="/connect/start"]', 'href'),
+			$_ENV['WORDPRESS_URL'] . '/wp-admin/options-general.php?page=_wp_convertkit_settings'
+		);
+	}
 
-		// Check the state parameter returns to the settings screen, with a nonce.
-		$state = $I->apiDecodeStateFromOAuthURL($I->grabAttributeFrom('a[href*="oauth/authorize"]', 'href'));
-		$I->assertEquals($_ENV['CONVERTKIT_OAUTH_CLIENT_ID'], $state['client_id']);
-		$I->assertStringStartsWith($_ENV['WORDPRESS_URL'] . '/wp-admin/options-general.php?page=_wp_convertkit_settings', $state['return_to']);
-		$I->assertStringContainsString('&nonce=', $state['return_to']);
+	/**
+	 * Test that the Plugin starts connecting through the Kit App Store app server when the
+	 * app server requests it, e.g. when the Kit app was installed from the Kit App Store.
+	 *
+	 * @since   3.6.0
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testConnectsWhenAppServerRequestsConnection(EndToEndTester $I)
+	{
+		// Load the settings screen as the app server would.
+		$I->amOnAdminPage('options-general.php?page=_wp_convertkit_settings&kit_app_connect=1');
 
-		// Click the connect button.
-		$I->click('Connect');
+		// Confirm the Plugin redirected to the app server to connect, returning to the settings screen.
+		$I->seeAppServerConnectURL(
+			$I,
+			$I->grabOptionFromDatabase('kit_app_server_redirect'),
+			$_ENV['WORDPRESS_URL'] . '/wp-admin/options-general.php?page=_wp_convertkit_settings'
+		);
+	}
 
-		// Confirm the Kit hosted OAuth login screen is displayed.
-		$I->waitForElementVisible('body.sessions');
-		$I->seeInSource('oauth/authorize?client_id=' . $_ENV['CONVERTKIT_OAUTH_CLIENT_ID']);
+	/**
+	 * Test that a reconnect notice is displayed when the Plugin is connected to Kit, but not
+	 * through the Kit App Store app server, e.g. connected with an older version of the Plugin.
+	 *
+	 * @since   3.6.0
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testReconnectNoticeDisplayedWhenNotConnectedThroughAppServer(EndToEndTester $I)
+	{
+		// Setup Plugin, connected without the app server.
+		$I->setupKitPlugin(
+			$I,
+			[
+				'app_server_site_secret' => '',
+			]
+		);
+		$I->setupKitPluginResources($I);
+
+		// Confirm the notice displays in the WordPress Administration, and on the settings screen.
+		foreach ( [ 'index.php', 'options-general.php?page=_wp_convertkit_settings' ] as $page ) {
+			$I->amOnAdminPage($page);
+			$I->see('Kit: Reconnect your Kit account to install the Kit app and use your WordPress Media Library in Kit emails.');
+
+			// Confirm the Reconnect link starts connecting through the app server, returning to the settings screen.
+			$I->seeAppServerConnectURL(
+				$I,
+				$I->grabAttributeFrom('.notice-warning a[href*="/connect/start"]', 'href'),
+				$_ENV['WORDPRESS_URL'] . '/wp-admin/options-general.php?page=_wp_convertkit_settings'
+			);
+		}
+	}
+
+	/**
+	 * Test that no reconnect notice is displayed when the Plugin is connected through the
+	 * Kit App Store app server, or isn't connected to Kit.
+	 *
+	 * @since   3.6.0
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testReconnectNoticeNotDisplayedWhenConnectedThroughAppServerOrNotConnected(EndToEndTester $I)
+	{
+		// Not connected.
+		$I->amOnAdminPage('index.php');
+		$I->dontSee('Kit: Reconnect your Kit account');
+
+		// Connected through the app server.
+		$I->setupKitPlugin($I);
+		$I->setupKitPluginResources($I);
+		$I->amOnAdminPage('index.php');
+		$I->dontSee('Kit: Reconnect your Kit account');
 	}
 
 	/**
@@ -159,6 +225,10 @@ class PluginSettingsGeneralCest
 		$I->see('Disconnect');
 		$I->seeElementInDOM('input#submit');
 
+		// Confirm the Kit App Store app server site secret is retained.
+		$settings = $I->grabOptionFromDatabase('_wp_convertkit_settings');
+		$I->assertEquals('testAppServerSiteSecret', $settings['app_server_site_secret']);
+
 		// Navigate to the WordPress Admin.
 		$I->amOnAdminPage('index.php');
 
@@ -204,6 +274,13 @@ class PluginSettingsGeneralCest
 		$I->assertEmpty($settings['token_expires']);
 		$I->assertEmpty($settings['api_key']);
 		$I->assertEmpty($settings['api_secret']);
+		$I->assertEmpty($settings['app_server_site_secret']);
+
+		// Check the site was unregistered from the Kit App Store app server, and the tokens were revoked.
+		$requests = $I->grabAppServerRequests($I, 'DELETE', '/api/sites');
+		$I->assertCount(1, $requests);
+		$I->assertEquals('fakeAccessToken', $requests[0]['body']['access_token']);
+		$I->assertNotEmpty($this->_grabRevokeRequests($I));
 
 		// Check cached resources are removed from the database on disconnection.
 		$I->dontSeeOptionInDatabase('convertkit_creator_network_recommendations');
@@ -219,6 +296,54 @@ class PluginSettingsGeneralCest
 		$I->see('Connect');
 		$I->dontSee('Disconnect');
 		$I->dontSeeElementInDOM('input#submit');
+	}
+
+	/**
+	 * Test that the credentials are deleted, but the tokens aren't revoked, on disconnect when
+	 * other sites are still connected to the Kit app, as revoking would uninstall the Kit app for all sites.
+	 *
+	 * @since   3.6.0
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testCredentialsDeletedButTokensNotRevokedOnDisconnectWhenOtherSitesConnected(EndToEndTester $I)
+	{
+		// Setup Plugin.
+		$I->setupKitPlugin($I);
+		$I->setupKitPluginResources($I);
+
+		// Go to the Plugin's Settings Screen.
+		$I->loadKitSettingsGeneralScreen($I);
+
+		// Fake the Access and Refresh Tokens; if we revoke the tokens used for tests, future tests will fail.
+		$I->setupKitPlugin(
+			$I,
+			[
+				'access_token'  => 'fakeAccessToken',
+				'refresh_token' => 'fakeRefreshToken',
+				'token_expires' => time() + 3600,
+			]
+		);
+
+		// Have the app server report another site is still connected.
+		$I->haveOptionInDatabase('kit_app_server_remaining_sites', 1);
+
+		// Disconnect the Plugin connection to Kit.
+		$I->click('Disconnect');
+
+		// Check credentials are removed from the settings.
+		$settings = $I->grabOptionFromDatabase('_wp_convertkit_settings');
+		$I->assertEmpty($settings['access_token']);
+		$I->assertEmpty($settings['refresh_token']);
+		$I->assertEmpty($settings['app_server_site_secret']);
+
+		// Check the site was unregistered from the Kit App Store app server, and the tokens weren't revoked.
+		$I->assertCount(1, $I->grabAppServerRequests($I, 'DELETE', '/api/sites'));
+		$I->assertEmpty($this->_grabRevokeRequests($I));
+
+		// Confirm the Connect button displays.
+		$I->see('Connect');
+		$I->dontSee('Disconnect');
 	}
 
 	/**
@@ -657,8 +782,8 @@ class PluginSettingsGeneralCest
 		// Click the Save Changes button.
 		$I->click('Save Changes');
 
-		// Wait for the settings to save.
-		$I->waitForElementVisible('#setting-error-settings_updated');
+		// Wait for the settings to save, allowing longer than the default timeout as the screen loads Kit account data.
+		$I->waitForElementVisible('#setting-error-settings_updated', 30);
 
 		// Check that no PHP warnings or notices were output.
 		$I->checkNoWarningsAndNoticesOnScreen($I);
@@ -676,8 +801,8 @@ class PluginSettingsGeneralCest
 		// Click the Save Changes button.
 		$I->click('Save Changes');
 
-		// Wait for the settings to save.
-		$I->waitForElementVisible('#setting-error-settings_updated');
+		// Wait for the settings to save, allowing longer than the default timeout as the screen loads Kit account data.
+		$I->waitForElementVisible('#setting-error-settings_updated', 30);
 
 		// Check that no PHP warnings or notices were output.
 		$I->checkNoWarningsAndNoticesOnScreen($I);
@@ -1161,5 +1286,23 @@ class PluginSettingsGeneralCest
 	{
 		$I->deactivateKitPlugin($I);
 		$I->resetKitPlugin($I);
+	}
+
+	/**
+	 * Returns the Kit API requests made to revoke the access and refresh tokens during this test.
+	 *
+	 * @since   3.6.0
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 * @return  array
+	 */
+	private function _grabRevokeRequests(EndToEndTester $I)
+	{
+		return array_filter(
+			$I->grabKitAPIRequests($I, 'POST'),
+			function ($request) {
+				return str_ends_with($request['path'], 'revoke');
+			}
+		);
 	}
 }

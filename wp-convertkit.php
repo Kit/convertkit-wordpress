@@ -29,7 +29,8 @@ define( 'CONVERTKIT_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'CONVERTKIT_PLUGIN_PATH', __DIR__ );
 define( 'CONVERTKIT_PLUGIN_VERSION', '3.5.7' );
 define( 'CONVERTKIT_OAUTH_CLIENT_ID', 'HXZlOCj-K5r0ufuWCtyoyo3f688VmMAYSsKg1eGvw0Y' );
-define( 'CONVERTKIT_OAUTH_CLIENT_REDIRECT_URI', 'https://app.kit.com/wordpress/redirect' );
+define( 'CONVERTKIT_APP_SERVER_URL', 'https://wordpress-app.kit.com' ); // Kit App Store app server.
+define( 'CONVERTKIT_OAUTH_CLIENT_REDIRECT_URI', CONVERTKIT_APP_SERVER_URL . '/kit/api/callback' );
 define( 'CONVERTKIT_NONCE_ACTION_OAUTH_CONNECT', 'convertkit-oauth-connect' );
 define( 'CONVERTKIT_NONCE_ACTION_OAUTH_DISCONNECT', 'convertkit-oauth-disconnect' );
 define( 'CONVERTKIT_MCP_APP_NAME', 'Kit WordPress Plugin: MCP Server' );
@@ -46,6 +47,9 @@ if ( ! class_exists( 'ConvertKit_Log' ) ) {
 }
 if ( ! class_exists( 'ConvertKit_Resource_V4' ) ) {
 	require_once CONVERTKIT_PLUGIN_PATH . '/vendor/convertkit/convertkit-wordpress-libraries/src/class-convertkit-resource-v4.php';
+}
+if ( ! class_exists( 'ConvertKit_App_Server' ) ) {
+	require_once CONVERTKIT_PLUGIN_PATH . '/vendor/convertkit/convertkit-wordpress-libraries/src/class-convertkit-app-server.php';
 }
 if ( ! class_exists( 'ConvertKit_Review_Request' ) ) {
 	require_once CONVERTKIT_PLUGIN_PATH . '/vendor/convertkit/convertkit-wordpress-libraries/src/class-convertkit-review-request.php';

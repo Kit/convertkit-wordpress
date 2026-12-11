@@ -24,7 +24,75 @@ class KitAPI extends \Codeception\Module
 			(string) file_get_contents(__DIR__ . '/../mu-plugins/kit-api-recorder.php') // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 		);
 
+		$this->getModule('lucatume\WPBrowser\Module\WPFilesystem')->haveMuPlugin(
+			'kit-app-server-recorder.php',
+			(string) file_get_contents(__DIR__ . '/../mu-plugins/kit-app-server-recorder.php') // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		);
+
 		$this->getModule('lucatume\WPBrowser\Module\WPDb')->haveOptionInDatabase('kit_api_log', []);
+		$this->getModule('lucatume\WPBrowser\Module\WPDb')->haveOptionInDatabase('kit_app_server_log', []);
+		$this->getModule('lucatume\WPBrowser\Module\WPDb')->haveOptionInDatabase('kit_app_server_redirect', '');
+		$this->getModule('lucatume\WPBrowser\Module\WPDb')->haveOptionInDatabase('kit_app_server_remaining_sites', 0);
+	}
+
+	/**
+	 * Returns the Kit App Store app server requests the Plugin made during this test,
+	 * optionally filtered by method and path.
+	 *
+	 * @since   3.6.0
+	 *
+	 * @param   EndToEndTester $I          EndToEndTester.
+	 * @param   bool|string    $method     HTTP method (GET,POST,PUT,DELETE).
+	 * @param   bool|string    $path       Request path e.g. `/api/sites`.
+	 * @return  array
+	 */
+	public function grabAppServerRequests($I, $method = false, $path = false)
+	{
+		$log = $I->grabOptionFromDatabase('kit_app_server_log');
+
+		if ( ! is_array($log)) {
+			return [];
+		}
+
+		return array_values(
+			array_filter(
+				$log,
+				function ($request) use ($method, $path) {
+					return ( ! $method || $request['method'] === $method ) && ( ! $path || $request['path'] === $path );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Checks the given URL starts connecting to Kit through the Kit App Store app server,
+	 * continuing Kit OAuth with the app server's callback, and returning to the given URL with a nonce.
+	 *
+	 * @since   3.6.0
+	 *
+	 * @param   EndToEndTester $I          EndToEndTester.
+	 * @param   string         $url        Connect URL.
+	 * @param   string         $returnTo   Expected start of the URL to return to once connected.
+	 * @return  array                      Decoded OAuth state.
+	 */
+	public function seeAppServerConnectURL($I, $url, $returnTo)
+	{
+		// Check the URL starts connecting through the app server.
+		$I->assertStringStartsWith('https://wordpress-app.kit.com/connect/start?authorize_url=', $url);
+		parse_str( (string) parse_url($url, PHP_URL_QUERY), $args); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+
+		// Check the app server continues to the OAuth auth screen, returning to the app server's callback.
+		$I->assertStringStartsWith('https://app.kit.com/oauth/authorize?client_id=' . $_ENV['CONVERTKIT_OAUTH_CLIENT_ID'] . '&response_type=code&redirect_uri=', $args['authorize_url']);
+		parse_str( (string) parse_url($args['authorize_url'], PHP_URL_QUERY), $oauthArgs); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url
+		$I->assertEquals('https://wordpress-app.kit.com/kit/api/callback', $oauthArgs['redirect_uri']);
+
+		// Check the state parameter returns to the given URL, with a nonce.
+		$state = $this->apiDecodeStateFromOAuthURL($args['authorize_url']);
+		$I->assertEquals($_ENV['CONVERTKIT_OAUTH_CLIENT_ID'], $state['client_id']);
+		$I->assertStringStartsWith($returnTo, $state['return_to']);
+		$I->assertStringContainsString('nonce=', $state['return_to']);
+
+		return $state;
 	}
 
 	/**
@@ -453,6 +521,9 @@ class KitAPI extends \Codeception\Module
 	 * @param   string $endpoint   Endpoint.
 	 * @param   string $method     Method (GET|POST|PUT).
 	 * @param   array  $params     Endpoint Parameters.
+	 *
+	 * @throws  \GuzzleHttp\Exception\ServerException   If a GET request still returns a server error after 3 attempts.
+	 * @throws  \GuzzleHttp\Exception\ConnectException  If a GET request still can't connect after 3 attempts.
 	 */
 	public function apiRequest($endpoint, $method = 'GET', $params = array())
 	{
@@ -460,16 +531,27 @@ class KitAPI extends \Codeception\Module
 		$client = new \GuzzleHttp\Client();
 		switch ($method) {
 			case 'GET':
-				$result = $client->request(
-					$method,
-					'https://api.kit.com/v4/' . $endpoint . '?' . http_build_query($params),
-					[
-						'headers' => [
-							'Authorization' => 'Bearer ' . $_ENV['CONVERTKIT_OAUTH_ACCESS_TOKEN'],
-						],
-						'timeout' => 30,
-					]
-				);
+				// Retry on server or connection errors (e.g. 504 Gateway Timeout), as GET requests are safe to repeat.
+				for ($attempt = 1; $attempt <= 3; $attempt++) {
+					try {
+						$result = $client->request(
+							$method,
+							'https://api.kit.com/v4/' . $endpoint . '?' . http_build_query($params),
+							[
+								'headers' => [
+									'Authorization' => 'Bearer ' . $_ENV['CONVERTKIT_OAUTH_ACCESS_TOKEN'],
+								],
+								'timeout' => 30,
+							]
+						);
+						break;
+					} catch (\GuzzleHttp\Exception\ServerException | \GuzzleHttp\Exception\ConnectException $e) {
+						if ($attempt === 3) {
+							throw $e;
+						}
+						sleep(2 * $attempt);
+					}
+				}
 				break;
 
 			default:

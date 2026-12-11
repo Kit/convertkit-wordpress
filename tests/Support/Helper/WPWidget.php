@@ -103,8 +103,9 @@ class WPWidget extends \Codeception\Module
 	 * @param   string         $blockName              Block Name (e.g. 'Kit Form').
 	 * @param   string         $blockProgrammaticName  Programmatic Block Name (e.g. 'convertkit-form').
 	 * @param   bool|array     $blockConfiguration     Block Configuration (field => value key/value array).
+	 * @param   bool           $retry                  Add the block again if it wasn't saved.
 	 */
-	public function addBlockWidget($I, $blockName, $blockProgrammaticName, $blockConfiguration = false)
+	public function addBlockWidget($I, $blockName, $blockProgrammaticName, $blockConfiguration = false, $retry = true)
 	{
 		// Navigate to Appearance > Widgets.
 		$I->amOnAdminPage('widgets.php');
@@ -197,6 +198,43 @@ class WPWidget extends \Codeception\Module
 		// Confirm the widgets saved, so a failed save is reported here, and not as
 		// missing output when viewing the frontend site.
 		$I->see('Widgets saved.', '.components-snackbar__content');
+
+		// The block widget editor occasionally reports a successful save without saving the widget,
+		// so add the block again if no widget was saved to a widget area.
+		if ($retry && ! $this->blockWidgetSaved($I)) {
+			$this->addBlockWidget($I, $blockName, $blockProgrammaticName, $blockConfiguration, false);
+		}
+	}
+
+	/**
+	 * Returns whether a block widget is saved in any widget area.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   EndToEndTester $I  EndToEnd Tester.
+	 * @return  bool
+	 */
+	private function blockWidgetSaved($I)
+	{
+		$sidebars = $I->grabOptionFromDatabase('sidebars_widgets');
+		if ( ! is_array($sidebars)) {
+			return false;
+		}
+
+		foreach ($sidebars as $sidebar => $widgets) {
+			// Skip inactive widgets and the option's version number.
+			if ($sidebar === 'wp_inactive_widgets' || ! is_array($widgets)) {
+				continue;
+			}
+
+			foreach ($widgets as $widget) {
+				if (strpos($widget, 'block-') === 0) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/**

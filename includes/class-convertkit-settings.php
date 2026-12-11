@@ -256,6 +256,32 @@ class ConvertKit_Settings {
 	}
 
 	/**
+	 * Returns the Kit App Store app server site secret, set when this site registered with the app server.
+	 *
+	 * @since   3.6.0
+	 *
+	 * @return  string
+	 */
+	public function get_app_server_site_secret() {
+
+		return $this->settings['app_server_site_secret'];
+
+	}
+
+	/**
+	 * Returns whether this site is registered with the Kit App Store app server.
+	 *
+	 * @since   3.6.0
+	 *
+	 * @return  bool
+	 */
+	public function has_app_server_site_secret() {
+
+		return ! empty( $this->get_app_server_site_secret() );
+
+	}
+
+	/**
 	 * Returns the Default Form Plugin setting.
 	 *
 	 * @since   1.9.6
@@ -687,6 +713,7 @@ class ConvertKit_Settings {
 			'access_token',
 			'refresh_token',
 			'token_expires',
+			'app_server_site_secret',
 			'api_key',
 			'api_secret',
 			'recaptcha_secret_key',
@@ -827,6 +854,9 @@ class ConvertKit_Settings {
 			'refresh_token'                      => '', // string.
 			'token_expires'                      => '', // integer.
 
+			// Kit App Store app server.
+			'app_server_site_secret'             => '', // string.
+
 			// API Key. Retained if needed for backward compat.
 			'api_key'                            => '', // string.
 			'api_secret'                         => '', // string.
@@ -918,18 +948,22 @@ class ConvertKit_Settings {
 		$this->save(
 			array(
 				// OAuth.
-				'access_token'  => '',
-				'refresh_token' => '',
-				'token_expires' => '',
+				'access_token'           => '',
+				'refresh_token'          => '',
+				'token_expires'          => '',
+
+				// Kit App Store app server.
+				'app_server_site_secret' => '',
 
 				// API Key.
-				'api_key'       => '',
-				'api_secret'    => '',
+				'api_key'                => '',
+				'api_secret'             => '',
 			)
 		);
 
-		// Clear any existing scheduled WordPress Cron event.
+		// Clear any existing scheduled WordPress Cron events.
 		wp_clear_scheduled_hook( 'convertkit_refresh_token' );
+		wp_clear_scheduled_hook( 'convertkit_app_server_heartbeat' );
 
 		// Remove the Broadcasts webhook endpoint, as it can't be verified or deleted without credentials.
 		delete_option( ConvertKit_Broadcasts_Webhook::OPTION_NAME );
