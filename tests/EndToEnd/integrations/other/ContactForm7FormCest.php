@@ -368,7 +368,7 @@ class ContactForm7FormCest
 		// Wait for Creator Network Recommendations modal to display.
 		$I->waitForElementVisible('.formkit-modal');
 		$I->switchToIFrame('.formkit-modal iframe');
-		$I->waitForElementVisible('main[data-component="Page"]');
+		$I->waitForElementVisible('main[data-component="Page"]', 30);
 
 		// Switch back to main window.
 		$I->switchToIFrame();

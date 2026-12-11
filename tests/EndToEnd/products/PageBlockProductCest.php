@@ -245,7 +245,9 @@ class PageBlockProductCest
 
 		// Confirm the discount code has been applied.
 		$I->waitForProductCheckout($I);
-		$I->see('$0.00');
+
+		// Kit's checkout updates after rendering (e.g. applying a discount), so wait for the text.
+		$I->waitForText('$0.00', 30);
 
 		// Switch back to main window.
 		$I->switchToIFrame();
@@ -300,7 +302,9 @@ class PageBlockProductCest
 
 		// Confirm the discount code is not valid, but the modal displays so the user can still purchase.
 		$I->waitForProductCheckout($I);
-		$I->see('The coupon is not valid.');
+
+		// Kit's checkout updates after rendering (e.g. applying a discount), so wait for the text.
+		$I->waitForText('The coupon is not valid.', 30);
 
 		// Switch back to main window.
 		$I->switchToIFrame();
@@ -356,7 +360,9 @@ class PageBlockProductCest
 
 		// Confirm the checkout step is displayed.
 		$I->waitForProductCheckout($I);
-		$I->see('Order Summary');
+
+		// Kit's checkout updates after rendering (e.g. applying a discount), so wait for the text.
+		$I->waitForText('Order Summary', 30);
 
 		// Switch back to main window.
 		$I->switchToIFrame();
