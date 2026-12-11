@@ -155,8 +155,8 @@ class ConvertKit_HTML_Parser {
 	 * The callback receives an object with the HTML API's tag methods: get_tag(), get_attribute(),
 	 * set_attribute(), remove_attribute(), has_class() and add_class().
 	 *
-	 * Uses the HTML API (WordPress 6.2+), which only rewrites attributes and keeps the rest of the HTML
-	 * unchanged, falling back to DOMDocument on older WordPress versions.
+	 * Uses the HTML API (WordPress 6.4+, which added has_class()), which only rewrites attributes and keeps
+	 * the rest of the HTML unchanged, falling back to DOMDocument on older WordPress versions.
 	 *
 	 * @since   3.5.7
 	 *
@@ -166,7 +166,8 @@ class ConvertKit_HTML_Parser {
 	 */
 	public static function update_tags( $html, $callback ) {
 
-		if ( class_exists( 'WP_HTML_Tag_Processor' ) ) {
+		// WP_HTML_Tag_Processor exists from WordPress 6.2, but has_class() was added in 6.4.
+		if ( class_exists( 'WP_HTML_Tag_Processor' ) && version_compare( get_bloginfo( 'version' ), '6.4', '>=' ) ) {
 			return self::update_tags_html_api( $html, $callback );
 		}
 
@@ -205,7 +206,7 @@ class ConvertKit_HTML_Parser {
 	}
 
 	/**
-	 * Calls the given callback for every tag in the given HTML using DOMDocument, for WordPress < 6.2.
+	 * Calls the given callback for every tag in the given HTML using DOMDocument, for WordPress < 6.4.
 	 *
 	 * @since   3.5.7
 	 *
