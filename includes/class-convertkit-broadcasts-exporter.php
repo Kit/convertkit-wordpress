@@ -572,16 +572,18 @@ class ConvertKit_Broadcasts_Exporter {
 			return $content;
 		}
 
-		// Load the content into the parser.
-		$parser = new ConvertKit_HTML_Parser( $content );
-
 		// Remove attributes.
-		foreach ( $parser->xpath->query( '//img[@srcset or @sizes]' ) as $node ) {
-			$node->removeAttribute( 'srcset' ); // @phpstan-ignore-line
-			$node->removeAttribute( 'sizes' ); // @phpstan-ignore-line
-		}
+		return ConvertKit_HTML_Parser::update_tags(
+			$content,
+			function ( $tag ) {
+				if ( $tag->get_tag() !== 'IMG' ) {
+					return;
+				}
 
-		return $parser->get_body_html();
+				$tag->remove_attribute( 'srcset' );
+				$tag->remove_attribute( 'sizes' );
+			}
+		);
 
 	}
 

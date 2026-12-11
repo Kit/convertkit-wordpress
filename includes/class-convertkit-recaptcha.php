@@ -142,25 +142,36 @@ class ConvertKit_Recaptcha {
 	}
 
 	/**
-	 * Attaches the reCAPTCHA v3 invisible-badge attributes to the given submit
-	 * button element within an existing DOM tree, so that the challenge is
-	 * executed when the button is clicked and the form is submitted via the
-	 * `convertKitRecaptchaFormSubmit` callback.
+	 * Returns the attributes to add to a form's submit button, and the CSS class to add to it.
 	 *
-	 * @since   3.3.7
+	 * @since   3.5.7
 	 *
-	 * @param   ConvertKit_HTML_Parser $parser         Parser wrapping the DOM (unused).
-	 * @param   DOMElement             $button         <button> element to attach attributes to.
-	 * @param   string                 $plugin_action  Plugin action string.
+	 * @param   string $plugin_action  Plugin action string.
+	 * @return  array
 	 */
-	public function attach_to_form_button_dom( $parser, $button, $plugin_action ) {
+	public function get_form_button_attributes( $plugin_action ) {
 
-		unset( $parser );
+		return array(
+			'attributes' => array(
+				'data-sitekey'  => $this->settings->recaptcha_site_key(),
+				'data-callback' => 'convertKitRecaptchaFormSubmit',
+				'data-action'   => $plugin_action,
+			),
+			'class'      => 'g-recaptcha',
+		);
 
-		$button->setAttribute( 'data-sitekey', esc_attr( $this->settings->recaptcha_site_key() ) );
-		$button->setAttribute( 'data-callback', 'convertKitRecaptchaFormSubmit' );
-		$button->setAttribute( 'data-action', $plugin_action );
-		$button->setAttribute( 'class', trim( $button->getAttribute( 'class' ) . ' g-recaptcha' ) );
+	}
+
+	/**
+	 * Returns the HTML to output immediately before a form's submit button.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @return  string
+	 */
+	public function get_form_button_before_html() {
+
+		return '';
 
 	}
 
