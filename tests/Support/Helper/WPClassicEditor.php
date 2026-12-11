@@ -299,8 +299,8 @@ class WPClassicEditor extends \Codeception\Module
 		// Click the Publish button.
 		$I->click('input#publish');
 
-		// Wait for notice to display.
-		$I->waitForElementVisible('.notice-success');
+		// Wait for notice to display, allowing longer than the default timeout for slower saves.
+		$I->waitForElementVisible('.notice-success', 30);
 
 		// Return URL from 'View page' link.
 		return $I->grabAttributeFrom('.notice-success a', 'href');

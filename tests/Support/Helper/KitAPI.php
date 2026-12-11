@@ -521,6 +521,9 @@ class KitAPI extends \Codeception\Module
 	 * @param   string $endpoint   Endpoint.
 	 * @param   string $method     Method (GET|POST|PUT).
 	 * @param   array  $params     Endpoint Parameters.
+	 *
+	 * @throws  \GuzzleHttp\Exception\ServerException   If a GET request still returns a server error after 3 attempts.
+	 * @throws  \GuzzleHttp\Exception\ConnectException  If a GET request still can't connect after 3 attempts.
 	 */
 	public function apiRequest($endpoint, $method = 'GET', $params = array())
 	{
@@ -528,16 +531,27 @@ class KitAPI extends \Codeception\Module
 		$client = new \GuzzleHttp\Client();
 		switch ($method) {
 			case 'GET':
-				$result = $client->request(
-					$method,
-					'https://api.kit.com/v4/' . $endpoint . '?' . http_build_query($params),
-					[
-						'headers' => [
-							'Authorization' => 'Bearer ' . $_ENV['CONVERTKIT_OAUTH_ACCESS_TOKEN'],
-						],
-						'timeout' => 30,
-					]
-				);
+				// Retry on server or connection errors (e.g. 504 Gateway Timeout), as GET requests are safe to repeat.
+				for ($attempt = 1; $attempt <= 3; $attempt++) {
+					try {
+						$result = $client->request(
+							$method,
+							'https://api.kit.com/v4/' . $endpoint . '?' . http_build_query($params),
+							[
+								'headers' => [
+									'Authorization' => 'Bearer ' . $_ENV['CONVERTKIT_OAUTH_ACCESS_TOKEN'],
+								],
+								'timeout' => 30,
+							]
+						);
+						break;
+					} catch (\GuzzleHttp\Exception\ServerException | \GuzzleHttp\Exception\ConnectException $e) {
+						if ($attempt === 3) {
+							throw $e;
+						}
+						sleep(2 * $attempt);
+					}
+				}
 				break;
 
 			default:

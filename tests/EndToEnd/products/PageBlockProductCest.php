@@ -244,9 +244,10 @@ class PageBlockProductCest
 		);
 
 		// Confirm the discount code has been applied.
-		$I->switchToIFrame('iframe[data-active]');
-		$I->waitForElementVisible('.formkit-main');
-		$I->see('$0.00');
+		$I->waitForProductCheckout($I);
+
+		// Kit's checkout updates after rendering (e.g. applying a discount), so wait for the text.
+		$I->waitForText('$0.00', 30);
 
 		// Switch back to main window.
 		$I->switchToIFrame();
@@ -300,9 +301,10 @@ class PageBlockProductCest
 		);
 
 		// Confirm the discount code is not valid, but the modal displays so the user can still purchase.
-		$I->switchToIFrame('iframe[data-active]');
-		$I->waitForElementVisible('.formkit-main');
-		$I->see('The coupon is not valid.');
+		$I->waitForProductCheckout($I);
+
+		// Kit's checkout updates after rendering (e.g. applying a discount), so wait for the text.
+		$I->waitForText('The coupon is not valid.', 30);
 
 		// Switch back to main window.
 		$I->switchToIFrame();
@@ -357,9 +359,10 @@ class PageBlockProductCest
 		);
 
 		// Confirm the checkout step is displayed.
-		$I->switchToIFrame('iframe[data-active]');
-		$I->waitForElementVisible('.formkit-main');
-		$I->see('Order Summary');
+		$I->waitForProductCheckout($I);
+
+		// Kit's checkout updates after rendering (e.g. applying a discount), so wait for the text.
+		$I->waitForText('Order summary', 30);
 
 		// Switch back to main window.
 		$I->switchToIFrame();
