@@ -86,6 +86,7 @@ class KitPlugin extends \Codeception\Module
 		$defaults = [
 			'access_token'                       => $_ENV['CONVERTKIT_OAUTH_ACCESS_TOKEN'],
 			'refresh_token'                      => $_ENV['CONVERTKIT_OAUTH_REFRESH_TOKEN'],
+			'app_server_site_secret'             => 'testAppServerSiteSecret',
 			'debug'                              => 'on',
 			'no_scripts'                         => '',
 			'no_css'                             => '',

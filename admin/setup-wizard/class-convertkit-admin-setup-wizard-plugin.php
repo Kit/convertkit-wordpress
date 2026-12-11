@@ -343,6 +343,14 @@ class ConvertKit_Admin_Setup_Wizard_Plugin extends ConvertKit_Admin_Setup_Wizard
 			)
 		);
 
+		// Register this site with the Kit App Store app server using the registration token sent with the code.
+		convertkit_app_server_register_site( $result['access_token'], array_key_exists( 'registration_token', $request ) ? $request['registration_token'] : '' );
+
+		// Return to the app server to complete the Kit App Store install, which then
+		// returns to this step.
+		wp_safe_redirect( convertkit_get_app_server()->get_complete_url() );
+		exit();
+
 	}
 
 	/**
