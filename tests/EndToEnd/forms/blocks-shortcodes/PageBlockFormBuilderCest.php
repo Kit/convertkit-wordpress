@@ -602,7 +602,8 @@ class PageBlockFormBuilderCest
 
 		// Confirm that the subscriber is inactive, as a form was used.
 		// This honors a Form's double optin setting.
-		$I->assertEquals('inactive', $subscriber['state']);
+		// Kit marks the subscriber as bounced if the confirmation email to the test address has already bounced.
+		$I->assertContains($subscriber['state'], [ 'inactive', 'bounced' ]);
 
 		// Confirm that the subscriber has the form, excluding the subscribed query parameter from the referrer.
 		$I->apiCheckSubscriberHasForm(

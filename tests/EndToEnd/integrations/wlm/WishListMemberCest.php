@@ -97,7 +97,8 @@ class WishListMemberCest
 
 		// Confirm that the subscriber is inactive, as a form was used.
 		// This honors a Form's double optin setting.
-		$I->assertEquals('inactive', $subscriber['state']);
+		// Kit marks the subscriber as bounced if the confirmation email to the test address has already bounced.
+		$I->assertContains($subscriber['state'], [ 'inactive', 'bounced' ]);
 
 		// Check that the subscriber has the expected form value set.
 		$I->apiCheckSubscriberHasForm(
