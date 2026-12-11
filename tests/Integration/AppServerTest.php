@@ -134,7 +134,11 @@ class AppServerTest extends WPTestCase
 	 */
 	public function testHeartbeat()
 	{
-		foreach ( [ 200 => 'siteSecret', 500 => 'siteSecret', 401 => '' ] as $code => $expected ) {
+		foreach ( [
+			200 => 'siteSecret',
+			500 => 'siteSecret',
+			401 => '',
+		] as $code => $expected ) {
 			$this->setSiteSecret('siteSecret');
 			$this->mockAppServerResponse($code, []);
 
@@ -240,7 +244,7 @@ class AppServerTest extends WPTestCase
 	{
 		ob_start();
 		$notices->maybe_output_reconnect_notice();
-		return trim((string) ob_get_clean());
+		return trim( (string) ob_get_clean());
 	}
 
 	/**
