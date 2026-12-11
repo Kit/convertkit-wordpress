@@ -362,7 +362,7 @@ class PageBlockProductCest
 		$I->waitForProductCheckout($I);
 
 		// Kit's checkout updates after rendering (e.g. applying a discount), so wait for the text.
-		$I->waitForText('Order Summary', 30);
+		$I->waitForText('Order summary', 30);
 
 		// Switch back to main window.
 		$I->switchToIFrame();
