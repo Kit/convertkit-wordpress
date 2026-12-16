@@ -93,6 +93,12 @@ class UninstallCest
 		$I->assertEmpty($settings['token_expires']);
 		$I->assertEmpty($settings['api_key']);
 		$I->assertEmpty($settings['api_secret']);
+		$I->assertEmpty($settings['app_server_site_secret']);
+
+		// Confirm the site was unregistered from the Kit App Store app server.
+		$requests = $I->grabAppServerRequests($I, 'DELETE', '/api/sites');
+		$I->assertCount(1, $requests);
+		$I->assertEquals($tokens['access_token'], $requests[0]['body']['access_token']);
 
 		// Confirm attempting to use the revoked access token no longer works.
 		$result = wp_remote_get(

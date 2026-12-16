@@ -26,6 +26,12 @@ class ConvertKit_Setup {
 		$entries = new ConvertKit_Form_Entries();
 		$entries->create_database_table();
 
+		// Resume the Kit App Store app server heartbeat, if this site is registered with the app server.
+		$settings = new ConvertKit_Settings();
+		if ( $settings->has_app_server_site_secret() ) {
+			convertkit_schedule_app_server_heartbeat();
+		}
+
 	}
 
 	/**
@@ -726,6 +732,9 @@ class ConvertKit_Setup {
 
 		// Delete the Broadcasts webhook endpoint, so Kit stops sending deliveries.
 		WP_ConvertKit()->get_class( 'broadcasts_webhook' )->delete();
+
+		// Stop the Kit App Store app server heartbeat.
+		wp_clear_scheduled_hook( 'convertkit_app_server_heartbeat' );
 
 	}
 
