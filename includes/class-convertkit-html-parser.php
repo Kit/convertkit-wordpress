@@ -117,7 +117,7 @@ class ConvertKit_HTML_Parser {
 		// (e.g. containing &{ or quotes). Later filters such as wptexturize would misread them as markup.
 		$attributes   = array();
 		$placeholders = array();
-		$prefix       = 'convertkit-attribute-' . bin2hex( random_bytes( 8 ) ) . '-';
+		$prefix       = 'kit-attribute-' . bin2hex( random_bytes( 8 ) ) . '-';
 		foreach ( $this->xpath->query( '//body//@*' ) as $index => $attribute ) {
 			// Skip anything that isn't an attribute. //@* only returns attributes, but this narrows the type for PHPStan.
 			if ( ! $attribute instanceof DOMAttr ) {

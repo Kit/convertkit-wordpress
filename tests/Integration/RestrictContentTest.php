@@ -398,6 +398,63 @@ class RestrictContentTest extends WPTestCase
 	}
 
 	/**
+	 * Test that WordPress doesn't redirect a request for an attachment attached to a restricted Post
+	 * (e.g. ?attachment_id=) to the attachment's permalink, which would disclose its file name.
+	 *
+	 * @since   3.5.8
+	 */
+	public function testAttachmentNotRedirectedWhenAttachedToRestrictedPost()
+	{
+		// Store Credentials and the Product in Plugin's settings.
+		$this->storeCredentials();
+		$this->storeProduct();
+
+		// Create an attachment attached to a restricted Post.
+		$this->createRestrictedPostAndLoad();
+		$attachment_id = static::factory()->attachment->create(
+			[
+				'file'           => 'member-content.pdf',
+				'post_parent'    => get_the_ID(),
+				'post_mime_type' => 'application/pdf',
+			]
+		);
+
+		// Request the attachment by its ID.
+		$this->go_to(add_query_arg('attachment_id', $attachment_id, home_url('/')));
+		$this->resource->initialize_classes();
+		$this->resource->maybe_restrict_attachment();
+
+		// Confirm a 404 is displayed, and WordPress won't redirect to the attachment's permalink.
+		$this->assertTrue(is_404());
+		$this->assertFalse(has_action('template_redirect', 'redirect_canonical'));
+	}
+
+	/**
+	 * Test that WordPress still redirects a request for an attachment attached to a Post that isn't restricted.
+	 *
+	 * @since   3.5.8
+	 */
+	public function testAttachmentRedirectedWhenAttachedToUnrestrictedPost()
+	{
+		// Create an attachment attached to a Post that isn't restricted.
+		$attachment_id = static::factory()->attachment->create(
+			[
+				'file'           => 'public-content.pdf',
+				'post_parent'    => static::factory()->post->create(),
+				'post_mime_type' => 'application/pdf',
+			]
+		);
+
+		// Request the attachment by its ID.
+		$this->go_to(add_query_arg('attachment_id', $attachment_id, home_url('/')));
+		$this->resource->initialize_classes();
+		$this->resource->maybe_restrict_attachment();
+
+		// Confirm WordPress will still redirect to the attachment's permalink.
+		$this->assertNotFalse(has_action('template_redirect', 'redirect_canonical'));
+	}
+
+	/**
 	 * Test that an attachment's feed and embed don't display the attachment when it's attached to a restricted Post.
 	 *
 	 * @since   3.5.4

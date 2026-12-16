@@ -20,6 +20,9 @@ class DiviThemeMemberContentLoginCest
 	 */
 	public function _before(EndToEndTester $I)
 	{
+		// Don't wait for external resources (e.g. Divi's Google Fonts) on each page load.
+		$I->useEagerPageLoadStrategy();
+
 		$I->activateKitPlugin($I);
 		$I->useTheme('Divi');
 	}

@@ -59,9 +59,18 @@ class ThirdPartyPlugin extends \Codeception\Module
 				// Wait for the Plugin Setup Wizard screen to load, if it's expected to display.
 				// The Setup Wizard's first screen builds an OAuth URL using the API, so allow
 				// longer than the default timeout for it to render.
+				// Don't fail if it doesn't display: this occasionally happens in CI, and the redirect
+				// is tested in PluginSetupWizardCest, which doesn't use this helper.
 				if ( $wizardExpectsToDisplay ) {
-					$I->waitForElementVisible('body.convertkit', 30);
+					try {
+						$I->waitForElementVisible('body.convertkit', 30);
+					} catch ( \Throwable $e ) {
+						codecept_debug('Plugin Setup Wizard did not display after activation: ' . $e->getMessage());
+					}
 				}
+
+				// Delete the Setup Wizard redirect transient, so it can't redirect a later request in the test.
+				$I->dontHaveTransientInDatabase('convertkit-setup');
 				break;
 
 			case 'uncode-wpbakery-page-builder':

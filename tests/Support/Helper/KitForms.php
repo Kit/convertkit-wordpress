@@ -27,6 +27,9 @@ class KitForms extends \Codeception\Module
 		// Calculate how many times the Form should be in the DOM.
 		$count = ( ( $position === 'before_after_content' ) ? 2 : 1 );
 
+		// Wait for the Form, as Kit's JS can inject it after the page loads.
+		$I->waitForElement('form[data-sv-form="' . $formID . '"]');
+
 		// Confirm the Form is in the DOM the expected number of times.
 		$I->seeNumberOfElementsInDOM('form[data-sv-form="' . $formID . '"]', $count);
 
