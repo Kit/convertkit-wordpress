@@ -148,4 +148,86 @@ class ConvertKit_HTML_Parser {
 
 	}
 
+	/**
+	 * Calls the given callback for every tag in the given HTML, returning the updated HTML with every
+	 * attribute value escaped, so no attribute value contains a raw < or >.
+	 *
+	 * The callback receives an object with the HTML API's tag methods: get_tag(), get_attribute(),
+	 * set_attribute(), remove_attribute(), has_class() and add_class().
+	 *
+	 * Uses the HTML API (WordPress 6.4+, which added has_class()), which only rewrites attributes and keeps
+	 * the rest of the HTML unchanged, falling back to DOMDocument on older WordPress versions.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   string   $html       HTML.
+	 * @param   callable $callback   Callback, receiving each tag.
+	 * @return  string
+	 */
+	public static function update_tags( $html, $callback ) {
+
+		// WP_HTML_Tag_Processor exists from WordPress 6.2, but has_class() was added in 6.4.
+		if ( class_exists( 'WP_HTML_Tag_Processor' ) && version_compare( get_bloginfo( 'version' ), '6.4', '>=' ) ) {
+			return self::update_tags_html_api( $html, $callback );
+		}
+
+		return self::update_tags_dom( $html, $callback );
+
+	}
+
+	/**
+	 * Calls the given callback for every tag in the given HTML using the HTML API.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   string   $html       HTML.
+	 * @param   callable $callback   Callback, receiving each tag.
+	 * @return  string
+	 */
+	private static function update_tags_html_api( $html, $callback ) {
+
+		$processor = new WP_HTML_Tag_Processor( $html );
+		while ( $processor->next_tag() ) {
+			// Escape every attribute, by setting each to its own value, as the HTML API escapes values it sets.
+			foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
+				$value = $processor->get_attribute( $name );
+
+				// Remove the attribute if escaping removes its value entirely e.g. esc_url() on an invalid URL.
+				if ( is_string( $value ) && false === $processor->set_attribute( $name, $value ) ) {
+					$processor->remove_attribute( $name );
+				}
+			}
+
+			call_user_func( $callback, $processor );
+		}
+
+		return $processor->get_updated_html();
+
+	}
+
+	/**
+	 * Calls the given callback for every tag in the given HTML using DOMDocument, for WordPress < 6.4.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   string   $html       HTML.
+	 * @param   callable $callback   Callback, receiving each tag.
+	 * @return  string
+	 */
+	private static function update_tags_dom( $html, $callback ) {
+
+		$parser = new self( $html );
+		foreach ( $parser->xpath->query( '//body//*' ) as $element ) {
+			// Skip anything that isn't an element. //body//* only returns elements, but this narrows the type for PHPStan.
+			if ( ! $element instanceof DOMElement ) {
+				continue;
+			}
+
+			call_user_func( $callback, new ConvertKit_HTML_Parser_Tag( $element ) );
+		}
+
+		return $parser->get_body_html();
+
+	}
+
 }

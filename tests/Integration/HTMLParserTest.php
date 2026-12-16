@@ -164,4 +164,86 @@ class HTMLParserTest extends WPTestCase
 		$this->assertEquals( '&{>}', $abbrs->item(0)->getAttribute('title') );
 		$this->assertEquals( 0, $result->xpath->query('//*[@onfocus]')->length );
 	}
+
+	/**
+	 * Test that update_tags() calls the callback for every tag, and escapes every attribute value,
+	 * using the HTML API.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testUpdateTagsUsingHTMLAPI()
+	{
+		$this->assertUpdateTags( \ConvertKit_HTML_Parser::update_tags( $this->getUpdateTagsContent(), $this->getUpdateTagsCallback() ) );
+	}
+
+	/**
+	 * Test that update_tags() calls the callback for every tag, and escapes every attribute value,
+	 * using DOMDocument, for WordPress < 6.2.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testUpdateTagsUsingDOMDocument()
+	{
+		$method = new \ReflectionMethod(\ConvertKit_HTML_Parser::class, 'update_tags_dom');
+		$method->setAccessible(true);
+
+		$this->assertUpdateTags( $method->invoke(null, $this->getUpdateTagsContent(), $this->getUpdateTagsCallback()) );
+	}
+
+	/**
+	 * Returns the content for the update_tags() tests.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @return  string
+	 */
+	private function getUpdateTagsContent()
+	{
+		return '<p class="intro"><img src="https://example.com/image.png" srcset="/image-300.png 300w" sizes="300px" alt="Image"><abbr title="&amp;{&gt;}">Sign</abbr><abbr title=" autofocus onfocus=alert(1) x">up</abbr></p>';
+	}
+
+	/**
+	 * Returns the callback for the update_tags() tests, which removes srcset from images and
+	 * adds a class and attribute to paragraphs.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @return  callable
+	 */
+	private function getUpdateTagsCallback()
+	{
+		return function ( $tag ) {
+			if ( $tag->get_tag() === 'IMG' ) {
+				$tag->remove_attribute('srcset');
+			}
+			if ( $tag->get_tag() === 'P' && $tag->has_class('intro') ) {
+				$tag->add_class('updated');
+				$tag->set_attribute('data-test', 'a "quoted" value');
+			}
+		};
+	}
+
+	/**
+	 * Asserts that the update_tags() output has the callback's changes, and is unchanged by wptexturize.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @param   string $html   update_tags() output.
+	 */
+	private function assertUpdateTags($html)
+	{
+		$parser = new \ConvertKit_HTML_Parser( wptexturize( $html ) );
+
+		// Confirm the callback's changes.
+		$this->assertEquals( 0, $parser->xpath->query('//img[@srcset]')->length );
+		$this->assertEquals( '300px', $parser->xpath->query('//img')->item(0)->getAttribute('sizes') );
+		$this->assertEquals( 'intro updated', $parser->xpath->query('//p')->item(0)->getAttribute('class') );
+		$this->assertEquals( 'a "quoted" value', $parser->xpath->query('//p')->item(0)->getAttribute('data-test') );
+
+		// Confirm attribute values are escaped, so wptexturize doesn't change them.
+		$this->assertStringContainsString( 'title="&amp;{&gt;}"', $html );
+		$this->assertEquals( 2, $parser->xpath->query('//abbr')->length );
+		$this->assertEquals( '&{>}', $parser->xpath->query('//abbr')->item(0)->getAttribute('title') );
+		$this->assertEquals( 0, $parser->xpath->query('//*[@onfocus]')->length );
+	}
 }
