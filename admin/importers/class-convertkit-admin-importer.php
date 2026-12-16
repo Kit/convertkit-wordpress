@@ -556,14 +556,17 @@ abstract class ConvertKit_Admin_Importer {
 				// declare a single attribute (string) or multiple attributes (array).
 				$id_attributes = (array) $this->block_id_attribute;
 
+				// Block attributes are null if the block's JSON attributes are invalid.
+				$attrs = is_array( $block['attrs'] ) ? $block['attrs'] : array();
+
 				// Check if at least one attribute contains the third party form ID.
 				$matched = false;
 				foreach ( $id_attributes as $id_attribute ) {
-					if ( ! array_key_exists( $id_attribute, $block['attrs'] ) ) {
+					if ( ! array_key_exists( $id_attribute, $attrs ) ) {
 						continue;
 					}
 
-					if ( ! $this->block_id_attribute_matches( $block['attrs'][ $id_attribute ], $third_party_form_id ) ) {
+					if ( ! $this->block_id_attribute_matches( $attrs[ $id_attribute ], $third_party_form_id ) ) {
 						continue;
 					}
 
