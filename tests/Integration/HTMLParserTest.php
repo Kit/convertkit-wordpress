@@ -124,4 +124,44 @@ class HTMLParserTest extends WPTestCase
 		// Confirm the modified content is returned.
 		$this->assertEquals( $expected, $parser->get_body_html() );
 	}
+
+	/**
+	 * Test that attribute values are escaped, including those DOMDocument doesn't escape (e.g. starting
+	 * with &{, or containing quotes), so later filters such as wptexturize don't misread them as markup.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testAttributeValuesEscaped()
+	{
+		$content  = '<p><abbr title="&amp;{&gt;}">Sign</abbr><a href="https://example.com/?a=1&amp;b=&amp;{&gt;}" data-options=\'{"key":"value"}\'>up</a></p>';
+		$expected = '<p><abbr title="&amp;{&gt;}">Sign</abbr><a href="https://example.com/?a=1&amp;b=&amp;{&gt;}" data-options="{&quot;key&quot;:&quot;value&quot;}">up</a></p>';
+
+		$parser = new \ConvertKit_HTML_Parser( $content );
+		$this->assertEquals( $expected, $parser->get_body_html() );
+
+		// Confirm the DOMDocument's attribute values are unchanged, so the parser can be used again.
+		$this->assertEquals( '&{>}', $parser->xpath->query('//abbr')->item(0)->getAttribute('title') );
+		$this->assertEquals( $expected, $parser->get_body_html() );
+	}
+
+	/**
+	 * Test that attribute values are escaped when content is passed through wptexturize, so the
+	 * next element's attribute text isn't output as attributes.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testAttributeValuesNotMutatedByWptexturize()
+	{
+		$content = '<p><abbr title="&amp;{&gt;}">Sign</abbr><abbr title=" autofocus tabindex=1 onfocus=alert(1) x">up</abbr></p>';
+
+		$parser = new \ConvertKit_HTML_Parser( $content );
+		$html   = wptexturize( $parser->get_body_html() );
+
+		// Confirm both abbr elements are output, with their title text intact and no onfocus attribute.
+		$result = new \ConvertKit_HTML_Parser( $html );
+		$abbrs  = $result->xpath->query('//abbr');
+		$this->assertEquals( 2, $abbrs->length );
+		$this->assertEquals( '&{>}', $abbrs->item(0)->getAttribute('title') );
+		$this->assertEquals( 0, $result->xpath->query('//*[@onfocus]')->length );
+	}
 }

@@ -1036,7 +1036,7 @@ add_filter( 'convertkit_block_form_builder_render', function( $html, $atts ) {
 </pre>
 <h3 id="convertkit_block_form_builder_rate_limits">
 						convertkit_block_form_builder_rate_limits
-						<code>includes/blocks/class-convertkit-block-form-builder.php::1125</code>
+						<code>includes/blocks/class-convertkit-block-form-builder.php::1161</code>
 					</h3><h4>Overview</h4>
 						<p>Define the rate limits for Form Builder submissions.</p><h4>Parameters</h4>
 					<table>
@@ -1616,7 +1616,7 @@ add_filter( 'convertkit_wishlist_settings_get_defaults', function( $defaults ) {
 </pre>
 <h3 id="convertkit_restrict_content_enabled">
 						convertkit_restrict_content_enabled
-						<code>includes/class-convertkit-output-restrict-content.php::749</code>
+						<code>includes/class-convertkit-output-restrict-content.php::751</code>
 					</h3><h4>Overview</h4>
 						<p>Whether Member Content is configured on this site, permitting subscribers to log in. Return true if Posts are restricted programmatically e.g. using the `convertkit_output_restrict_content_get_resource_type` filter.</p><h4>Parameters</h4>
 					<table>
@@ -1643,7 +1643,7 @@ add_filter( 'convertkit_restrict_content_enabled', function( $enabled ) {
 </pre>
 <h3 id="convertkit_restrict_content_rate_limits">
 						convertkit_restrict_content_rate_limits
-						<code>includes/class-convertkit-output-restrict-content.php::909</code>
+						<code>includes/class-convertkit-output-restrict-content.php::911</code>
 					</h3><h4>Overview</h4>
 						<p>Define the rate limits for Member Content logins.</p><h4>Parameters</h4>
 					<table>
@@ -1670,7 +1670,7 @@ add_filter( 'convertkit_restrict_content_rate_limits', function( $defaults ) {
 </pre>
 <h3 id="convertkit_output_restrict_content_content_preview">
 						convertkit_output_restrict_content_content_preview
-						<code>includes/class-convertkit-output-restrict-content.php::2336</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2473</code>
 					</h3><h4>Overview</h4>
 						<p>Define the output for the content preview when the visitor is not an authenticated subscriber.</p><h4>Parameters</h4>
 					<table>
@@ -1701,7 +1701,7 @@ add_filter( 'convertkit_output_restrict_content_content_preview', function( $con
 </pre>
 <h3 id="convertkit_output_restrict_content_get_resource_type">
 						convertkit_output_restrict_content_get_resource_type
-						<code>includes/class-convertkit-output-restrict-content.php::2073</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2210</code>
 					</h3><h4>Overview</h4>
 						<p>Define the ConvertKit Resource Type that the visitor must be subscribed against to access this content, overriding the Post setting. Return false or an empty string to not restrict content.</p><h4>Parameters</h4>
 					<table>
@@ -1732,7 +1732,7 @@ add_filter( 'convertkit_output_restrict_content_get_resource_type', function( $r
 </pre>
 <h3 id="convertkit_output_restrict_content_get_resource_id">
 						convertkit_output_restrict_content_get_resource_id
-						<code>includes/class-convertkit-output-restrict-content.php::2111</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2248</code>
 					</h3><h4>Overview</h4>
 						<p>Define the ConvertKit Resource ID that the visitor must be subscribed against to access this content, overriding the Post setting. Return 0 to not restrict content.</p><h4>Parameters</h4>
 					<table>
@@ -1763,7 +1763,7 @@ add_filter( 'convertkit_output_restrict_content_get_resource_id', function( $res
 </pre>
 <h3 id="convertkit_output_restrict_content_call_to_action">
 						convertkit_output_restrict_content_call_to_action
-						<code>includes/class-convertkit-output-restrict-content.php::2350</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2487</code>
 					</h3><h4>Overview</h4>
 						<p>Define the output for the call to action, displayed below the content preview, when the visitor is not an authenticated subscriber.</p><h4>Parameters</h4>
 					<table>
@@ -1794,7 +1794,7 @@ add_filter( 'convertkit_output_restrict_content_call_to_action', function( $call
 </pre>
 <h3 id="convertkit_output_restrict_content_container_css_classes">
 						convertkit_output_restrict_content_container_css_classes
-						<code>includes/class-convertkit-output-restrict-content.php::2363</code>
+						<code>includes/class-convertkit-output-restrict-content.php::2500</code>
 					</h3><h4>Overview</h4>
 						<p>Define the container CSS classes to wrap the content preview and call to action within.</p><h4>Parameters</h4>
 					<table>
@@ -1825,7 +1825,7 @@ add_filter( 'convertkit_output_restrict_content_container_css_classes', function
 </pre>
 <h3 id="convertkit_output_restrict_content_is_crawler_permitted_user_agent_ip_ranges">
 						convertkit_output_restrict_content_is_crawler_permitted_user_agent_ip_ranges
-						<code>includes/class-convertkit-output-restrict-content.php::3080</code>
+						<code>includes/class-convertkit-output-restrict-content.php::3217</code>
 					</h3><h4>Overview</h4>
 						<p>Define the permitted user agents and their IP address ranges that can bypass Restrict Content to index content for search engines.</p><h4>Parameters</h4>
 					<table>
@@ -1852,7 +1852,7 @@ add_filter( 'convertkit_output_restrict_content_is_crawler_permitted_user_agent_
 </pre>
 <h3 id="convertkit_output_page_takeover_landing_page_id">
 						convertkit_output_page_takeover_landing_page_id
-						<code>includes/class-convertkit-output.php::222</code>
+						<code>includes/class-convertkit-output.php::227</code>
 					</h3><h4>Overview</h4>
 						<p>Define the ConvertKit Landing Page ID to display for the given Post ID, overriding the Post settings. Return false to not display any ConvertKit Landing Page.</p><h4>Parameters</h4>
 					<table>
@@ -1883,7 +1883,7 @@ add_filter( 'convertkit_output_page_takeover_landing_page_id', function( $landin
 </pre>
 <h3 id="convertkit_output_append_form_to_content_form_id">
 						convertkit_output_append_form_to_content_form_id
-						<code>includes/class-convertkit-output.php::302</code>
+						<code>includes/class-convertkit-output.php::307</code>
 					</h3><h4>Overview</h4>
 						<p>Define the ConvertKit Form ID to display for the given Post ID, overriding the Post, Category or Plugin settings. Return false to not display any ConvertKit Form.</p><h4>Parameters</h4>
 					<table>
@@ -1914,7 +1914,7 @@ add_filter( 'convertkit_output_append_form_to_content_form_id', function( $form_
 </pre>
 <h3 id="convertkit_frontend_append_form">
 						convertkit_frontend_append_form
-						<code>includes/class-convertkit-output.php::413</code>
+						<code>includes/class-convertkit-output.php::418</code>
 					</h3><h4>Overview</h4>
 						<p>Filter the Post's Content, which includes a ConvertKit Form, immediately before it is output.</p><h4>Parameters</h4>
 					<table>
@@ -1957,7 +1957,7 @@ add_filter( 'convertkit_frontend_append_form', function( $content, $form, $post_
 </pre>
 <h3 id="convertkit_output_scripts_footer">
 						convertkit_output_scripts_footer
-						<code>includes/class-convertkit-output.php::875</code>
+						<code>includes/class-convertkit-output.php::880</code>
 					</h3><h4>Overview</h4>
 						<p>Define an array of scripts to output in the footer of the WordPress site.</p><h4>Parameters</h4>
 					<table>
@@ -1984,7 +1984,7 @@ add_filter( 'convertkit_output_scripts_footer', function( $scripts ) {
 </pre>
 <h3 id="convertkit_output_script_footer">
 						convertkit_output_script_footer
-						<code>includes/class-convertkit-output.php::897</code>
+						<code>includes/class-convertkit-output.php::902</code>
 					</h3><h4>Overview</h4>
 						<p>Filter the form <script> key/value pairs immediately before the script is output.</p><h4>Parameters</h4>
 					<table>
@@ -2893,7 +2893,7 @@ do_action( 'convertkit_gutenberg_enqueue_styles_editor_and_frontend', function( 
 </pre>
 <h3 id="convertkit_restrict_content_register_content_filter">
 						convertkit_restrict_content_register_content_filter
-						<code>includes/class-convertkit-output-restrict-content.php::977</code>
+						<code>includes/class-convertkit-output-restrict-content.php::984</code>
 					</h3><h4>Parameters</h4>
 					<table>
 						<thead>
@@ -2913,7 +2913,7 @@ do_action( 'convertkit_restrict_content_register_content_filter', function(  ) {
 </pre>
 <h3 id="convertkit_output_output_form">
 						convertkit_output_output_form
-						<code>includes/class-convertkit-output.php::177</code>
+						<code>includes/class-convertkit-output.php::182</code>
 					</h3><h4>Parameters</h4>
 					<table>
 						<thead>
@@ -2933,7 +2933,7 @@ do_action( 'convertkit_output_output_form', function(  ) {
 </pre>
 <h3 id="convertkit_output_landing_page_before">
 						convertkit_output_landing_page_before
-						<code>includes/class-convertkit-output.php::258</code>
+						<code>includes/class-convertkit-output.php::263</code>
 					</h3><h4>Overview</h4>
 						<p>Perform any actions immediately prior to outputting the Landing Page. Caching and minification Plugins may need to hook here to prevent CSS / JS minification and lazy loading images, which can interfere with Landing Pages.</p><h4>Parameters</h4>
 					<table>

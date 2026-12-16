@@ -5,7 +5,7 @@ Tags: email subscribers, email newsletter, email marketing, landing page, member
 Requires at least: 5.6
 Tested up to: 7.2
 Requires PHP: 7.1
-Stable tag: 3.5.7
+Stable tag: 3.5.8
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -364,6 +364,14 @@ Please report security bugs found in the source code of the Kit (formerly Conver
 10. Track growth in email subscribers, newsletter performance, landing page conversions, and membership site analytics in real-time
 
 == Changelog ==
+
+### 3.5.8 2026-12-16
+* Fix: Member Content: Exclude Attachments of restricted Pages and Posts from REST API and media queries, and don't redirect their attachment URLs
+* Fix: Member Content: Don't tag verified subscribers using the Tag setting of a Post that isn't public
+* Fix: Tags: Don't tag subscribers using the Tag setting of a Post that is being previewed or isn't public
+* Fix: Form Builder: Only sign block settings on published content, or for users who can publish it
+* Fix: HTML Parser: Escape attribute values when returning HTML
+* Fix: Importers: Ignore blocks with invalid attributes when replacing third party form blocks
 
 ### 3.5.7 2026-12-10
 * Updated: WordPress Libraries to 2.9.0
