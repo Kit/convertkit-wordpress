@@ -96,7 +96,8 @@ class ConvertKit_Term {
 	 */
 	public function has_form() {
 
-		return ( $this->settings['form'] > 0 );
+		// Cast, as PHP 8 evaluates legacy non-numeric values such as 'default' as > 0.
+		return ( (int) $this->settings['form'] > 0 );
 
 	}
 

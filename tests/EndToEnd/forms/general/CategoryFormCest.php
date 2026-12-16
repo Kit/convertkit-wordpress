@@ -723,6 +723,69 @@ class CategoryFormCest
 	}
 
 	/**
+	 * Tests that a Post set to the Default Form uses the Form of its other Category when one of its
+	 * Categories has the legacy 'default' Form value, saved by 1.9.5 and earlier and not migrated by 2.6.6.
+	 *
+	 * @since   3.5.8
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testPostUsingDefaultFormWithLegacyDefaultCategoryAndFormCategory(EndToEndTester $I)
+	{
+		// Setup Kit plugin with no Default Forms, so the Category's Form is the only Form that can be output.
+		$I->setupKitPluginNoDefaultForms($I);
+
+		// Create a Category with a Form.
+		$formTermID = $I->haveTermInDatabase(
+			'Kit: Legacy: A: Form',
+			'category',
+			[
+				'meta' => [
+					'_wp_convertkit_term_meta' => [
+						'form'          => $_ENV['CONVERTKIT_API_FORM_ID'],
+						'form_position' => '',
+					],
+				],
+			]
+		);
+
+		// Create a Category with the legacy 'default' Form value.
+		// Its name sorts last, so it's checked first when Categories are iterated in reverse order.
+		$legacyTermID = $I->haveTermInDatabase(
+			'Kit: Legacy: B: Default',
+			'category',
+			[
+				'meta' => [
+					'_wp_convertkit_term_meta' => [
+						'form'          => 'default',
+						'form_position' => '',
+					],
+				],
+			]
+		);
+
+		// Create Post, assigned to both Categories. Posts use the Default Form when no Kit settings exist.
+		$postID = $I->havePostInDatabase(
+			[
+				'post_type'  => 'post',
+				'post_title' => 'Kit: Default Form: Legacy Default Category and Form Category',
+				'tax_input'  => [
+					'category' => [ $formTermID[0], $legacyTermID[0] ],
+				],
+			]
+		);
+
+		// Load the Post on the frontend site.
+		$I->amOnPage('/?p=' . $postID);
+
+		// Check that no PHP warnings or notices were output.
+		$I->checkNoWarningsAndNoticesOnScreen($I);
+
+		// Confirm that the Category's Form is output.
+		$I->seeFormOutput($I, $_ENV['CONVERTKIT_API_FORM_ID']);
+	}
+
+	/**
 	 * Deactivate and reset Plugin(s) after each test, if the test passes.
 	 * We don't use _after, as this would provide a screenshot of the Plugin
 	 * deactivation and not the true test error.
