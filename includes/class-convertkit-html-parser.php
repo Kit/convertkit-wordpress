@@ -188,12 +188,17 @@ class ConvertKit_HTML_Parser {
 
 		$processor = new WP_HTML_Tag_Processor( $html );
 		while ( $processor->next_tag() ) {
-			// Escape every attribute, by setting each to its own value, as the HTML API escapes values it sets.
+			// Escape attributes containing characters that need escaping, by setting each to its own value, as the HTML API escapes values it sets.
 			foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
 				$value = $processor->get_attribute( $name );
 
+				// Skip values that don't need escaping, as set_attribute() passes URL attributes through esc_url(), which changes relative URLs.
+				if ( ! is_string( $value ) || false === strpbrk( $value, '<>"\'' ) ) {
+					continue;
+				}
+
 				// Remove the attribute if escaping removes its value entirely e.g. esc_url() on an invalid URL.
-				if ( is_string( $value ) && false === $processor->set_attribute( $name, $value ) ) {
+				if ( false === $processor->set_attribute( $name, $value ) ) {
 					$processor->remove_attribute( $name );
 				}
 			}

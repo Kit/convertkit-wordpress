@@ -191,6 +191,45 @@ class HTMLParserTest extends WPTestCase
 	}
 
 	/**
+	 * Test that update_tags() doesn't change URL attributes that don't need escaping, such as relative
+	 * URLs and Liquid tags, using the HTML API.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testUpdateTagsUsingHTMLAPIKeepsURLAttributes()
+	{
+		$content = $this->getUpdateTagsURLContent();
+		$this->assertEquals( $content, \ConvertKit_HTML_Parser::update_tags( $content, '__return_null' ) );
+	}
+
+	/**
+	 * Test that update_tags() doesn't change URL attributes that don't need escaping, such as relative
+	 * URLs and Liquid tags, using DOMDocument.
+	 *
+	 * @since   3.5.7
+	 */
+	public function testUpdateTagsUsingDOMDocumentKeepsURLAttributes()
+	{
+		$method = new \ReflectionMethod(\ConvertKit_HTML_Parser::class, 'update_tags_dom');
+		$method->setAccessible(true);
+
+		$content = $this->getUpdateTagsURLContent();
+		$this->assertEquals( $content, $method->invoke(null, $content, '__return_null') );
+	}
+
+	/**
+	 * Returns content with URL attributes that esc_url() would change, for the update_tags() tests.
+	 *
+	 * @since   3.5.7
+	 *
+	 * @return  string
+	 */
+	private function getUpdateTagsURLContent()
+	{
+		return '<p><a href="page.html">Relative</a><a href="../docs/">Parent</a><a href="{{ unsubscribe_url }}">Liquid</a><img src="images/photo.png" alt="Photo"></p>';
+	}
+
+	/**
 	 * Returns the content for the update_tags() tests.
 	 *
 	 * @since   3.5.7
