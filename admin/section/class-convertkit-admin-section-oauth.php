@@ -44,6 +44,7 @@ class ConvertKit_Admin_Section_OAuth extends ConvertKit_Admin_Section_Base {
 		parent::__construct();
 
 		$this->maybe_get_and_store_access_token();
+		$this->maybe_connect_via_app_server();
 	}
 
 	/**
@@ -111,17 +112,42 @@ class ConvertKit_Admin_Section_OAuth extends ConvertKit_Admin_Section_Base {
 			)
 		);
 
-		// Redirect to General screen, which will now show the Plugin's settings, because the Plugin
-		// is now authenticated.
-		wp_safe_redirect(
-			add_query_arg(
-				array(
-					'page'    => '_wp_convertkit_settings',
-					'success' => 'oauth2_success',
-				),
-				'options-general.php'
-			)
-		);
+		// Register this site with the Kit App Store app server using the registration token sent with the code.
+		$registration_token = filter_has_var( INPUT_GET, 'registration_token' ) ? sanitize_text_field( filter_input( INPUT_GET, 'registration_token', FILTER_SANITIZE_FULL_SPECIAL_CHARS ) ) : '';
+		convertkit_app_server_register_site( $result['access_token'], $registration_token );
+
+		// Return to the app server to complete the Kit App Store install, which then
+		// returns to the Plugin's settings.
+		wp_safe_redirect( convertkit_get_app_server()->get_complete_url() );
+		exit();
+
+	}
+
+	/**
+	 * Begins OAuth if the Kit App Store app server requests it, when the Kit app
+	 * was installed from the Kit App Store.
+	 *
+	 * @since   3.6.0
+	 */
+	private function maybe_connect_via_app_server() {
+
+		// Bail if we're not on the settings screen.
+		if ( ! $this->on_settings_screen( 'general' ) ) {
+			return;
+		}
+
+		// Bail if the app server didn't request a connection.
+		if ( ! filter_has_var( INPUT_GET, 'kit_app_connect' ) ) {
+			return;
+		}
+
+		// Bail if the user is not permitted to connect the Plugin to a Kit account.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		// Begin OAuth, which the app server continues with Kit.
+		wp_safe_redirect( convertkit_get_oauth_url() );
 		exit();
 
 	}

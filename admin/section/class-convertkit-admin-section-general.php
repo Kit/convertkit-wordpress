@@ -240,13 +240,22 @@ class ConvertKit_Admin_Section_General extends ConvertKit_Admin_Section_Base {
 		// Delete the Broadcasts webhook endpoint whilst we still have an access token.
 		WP_ConvertKit()->get_class( 'broadcasts_webhook' )->delete();
 
-		// Revoke Access and Refresh Tokens.
-		// See convertkit_delete_credentials() method in functions.php, which is called
-		// by the `convertkit_api_revoke_tokens` action and deletes credentials from the Plugin's settings.
-		$result = $api->revoke_tokens();
-		if ( is_wp_error( $result ) ) {
-			$this->output_error( $result->get_error_message() );
-			return;
+		// Unregister this site from the Kit App Store app server, while the access token is still valid.
+		$response = convertkit_get_app_server()->unregister_site( $settings->get_access_token() );
+
+		// If other sites are still connected, only delete this site's credentials, as revoking the tokens
+		// would uninstall the Kit app for all sites.
+		if ( ! is_wp_error( $response ) && ! empty( $response['remaining_sites'] ) ) {
+			$settings->delete_credentials();
+		} else {
+			// Revoke Access and Refresh Tokens.
+			// See convertkit_delete_credentials() method in functions.php, which is called
+			// by the `convertkit_api_revoke_tokens` action and deletes credentials from the Plugin's settings.
+			$result = $api->revoke_tokens();
+			if ( is_wp_error( $result ) ) {
+				$this->output_error( $result->get_error_message() );
+				return;
+			}
 		}
 
 		// Delete cached resources.
@@ -1279,6 +1288,9 @@ class ConvertKit_Admin_Section_General extends ConvertKit_Admin_Section_Base {
 			}
 			if ( ! array_key_exists( 'token_expires', $settings ) ) {
 				$settings['token_expires'] = $this->settings->get_token_expiry();
+			}
+			if ( ! array_key_exists( 'app_server_site_secret', $settings ) ) {
+				$settings['app_server_site_secret'] = $this->settings->get_app_server_site_secret();
 			}
 		}
 

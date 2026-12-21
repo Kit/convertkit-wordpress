@@ -153,12 +153,12 @@ class PluginSetupWizardCest
 			title: 'Welcome to the Kit Setup Wizard'
 		);
 
-		// Test Connect button.
-		$I->click('Connect');
-
-		// Confirm the Kit hosted OAuth login screen is displayed.
-		$I->waitForElementVisible('body.sessions');
-		$I->seeInSource('oauth/authorize?client_id=' . $_ENV['CONVERTKIT_OAUTH_CLIENT_ID']);
+		// Check the Connect button starts connecting through the Kit App Store app server, returning to the configuration step.
+		$I->seeAppServerConnectURL(
+			$I,
+			$I->grabAttributeFrom('a[href*="/connect/start"]', 'href'),
+			$_ENV['WORDPRESS_URL'] . '/wp-admin/options.php?page=convertkit-setup&step=configuration'
+		);
 
 		// Act as if we completed OAuth.
 		$I->setupKitPluginNoDefaultForms($I);
@@ -198,12 +198,12 @@ class PluginSetupWizardCest
 			title: 'Welcome to the Kit Setup Wizard'
 		);
 
-		// Test Connect button.
-		$I->click('Connect');
-
-		// Confirm the Kit hosted OAuth login screen is displayed.
-		$I->waitForElementVisible('body.sessions');
-		$I->seeInSource('oauth/authorize?client_id=' . $_ENV['CONVERTKIT_OAUTH_CLIENT_ID']);
+		// Check the Connect button starts connecting through the Kit App Store app server, returning to the configuration step.
+		$I->seeAppServerConnectURL(
+			$I,
+			$I->grabAttributeFrom('a[href*="/connect/start"]', 'href'),
+			$_ENV['WORDPRESS_URL'] . '/wp-admin/options.php?page=convertkit-setup&step=configuration'
+		);
 
 		// Act as if OAuth failed i.e. the user didn't authenticate.
 		$I->amOnAdminPage('options.php?page=convertkit-setup&step=configuration&error=' . $error . '&error_description=' . urlencode($errorDescription));
@@ -838,9 +838,12 @@ class PluginSetupWizardCest
 		// in a future PR, so this test can be moved to e.g. PageBlockFormCest.
 		$I->amOnAdminPage('options.php?page=convertkit-setup&convertkit-modal=1');
 
-		// Confirm the Kit hosted OAuth login screen is displayed.
-		$I->waitForElementVisible('body.sessions');
-		$I->seeInSource('oauth/authorize?client_id=' . $_ENV['CONVERTKIT_OAUTH_CLIENT_ID']);
+		// Confirm the Plugin redirected to the Kit App Store app server to connect, returning to the modal's configuration step.
+		$I->seeAppServerConnectURL(
+			$I,
+			$I->grabOptionFromDatabase('kit_app_server_redirect'),
+			$_ENV['WORDPRESS_URL'] . '/wp-admin/options.php?page=convertkit-setup&step=configuration&convertkit-modal=1'
+		);
 
 		// Act as if we completed OAuth.
 		$I->setupKitPluginNoDefaultForms($I);

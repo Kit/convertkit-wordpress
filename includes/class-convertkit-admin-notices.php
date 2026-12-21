@@ -33,6 +33,42 @@ class ConvertKit_Admin_Notices {
 	public function __construct() {
 
 		add_action( 'admin_notices', array( $this, 'output' ) );
+		add_action( 'admin_notices', array( $this, 'maybe_output_reconnect_notice' ) );
+
+	}
+
+	/**
+	 * Asks the creator to reconnect if the site is connected to Kit but not through the Kit App Store,
+	 * e.g. connected with an older version of the Plugin.
+	 *
+	 * @since   3.6.0
+	 */
+	public function maybe_output_reconnect_notice() {
+
+		// Don't output if we don't have the required capabilities to fix the issue.
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+
+		// Bail if not connected to Kit, or already connected through the Kit App Store.
+		$settings = new ConvertKit_Settings();
+		if ( ! $settings->has_access_and_refresh_token() || $settings->has_app_server_site_secret() ) {
+			return;
+		}
+		?>
+		<div class="notice notice-warning">
+			<p>
+				<?php
+				printf(
+					'%s <a href="%s">%s</a>',
+					esc_html__( 'Kit: Reconnect your Kit account to install the Kit app and use your WordPress Media Library in Kit emails.', 'convertkit' ),
+					esc_url( convertkit_get_oauth_url() ),
+					esc_html__( 'Reconnect', 'convertkit' )
+				);
+				?>
+			</p>
+		</div>
+		<?php
 
 	}
 

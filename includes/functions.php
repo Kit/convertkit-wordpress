@@ -967,7 +967,8 @@ function convertkit_maybe_delete_credentials( $result, $client_id ) {
 }
 
 /**
- * Returns the OAuth authorization URL to connect the Plugin to a Kit account.
+ * Returns the URL to connect the Plugin to a Kit account through the Kit App Store app server,
+ * which installs the Kit app if needed and then continues the OAuth authorization URL.
  *
  * A nonce is added to the return URL, which is verified before the authorization
  * code is exchanged for an access token.
@@ -986,12 +987,83 @@ function convertkit_get_oauth_url( $return_url = '' ) {
 
 	$api = new ConvertKit_API_V4( CONVERTKIT_OAUTH_CLIENT_ID, CONVERTKIT_OAUTH_CLIENT_REDIRECT_URI );
 
-	return $api->get_oauth_url(
-		add_query_arg( 'nonce', wp_create_nonce( CONVERTKIT_NONCE_ACTION_OAUTH_CONNECT ), $return_url ),
-		get_site_url()
+	return convertkit_get_app_server()->get_connect_url(
+		$api->get_oauth_url(
+			add_query_arg( 'nonce', wp_create_nonce( CONVERTKIT_NONCE_ACTION_OAUTH_CONNECT ), $return_url ),
+			get_site_url()
+		)
 	);
 
 }
+
+/**
+ * Returns the Kit App Store app server instance.
+ *
+ * @since   3.6.0
+ *
+ * @return  ConvertKit_App_Server
+ */
+function convertkit_get_app_server() {
+
+	return new ConvertKit_App_Server(
+		CONVERTKIT_OAUTH_CLIENT_ID,
+		CONVERTKIT_APP_SERVER_URL,
+		array(
+			'plugin'    => CONVERTKIT_PLUGIN_VERSION,
+			'wordpress' => get_bloginfo( 'version' ),
+			'php'       => PHP_VERSION,
+		)
+	);
+
+}
+
+/**
+ * Registers this site with the Kit App Store app server once connected, storing its site secret
+ * and scheduling the daily heartbeat.
+ *
+ * @since   3.6.0
+ *
+ * @param   string $access_token        Kit access token.
+ * @param   string $registration_token  Registration token the app server sent with the authorization code.
+ * @return  bool
+ */
+function convertkit_app_server_register_site( $access_token, $registration_token = '' ) {
+
+	$response = convertkit_get_app_server()->register_site( $access_token, $registration_token );
+	if ( is_wp_error( $response ) || ! isset( $response['site_secret'] ) ) {
+		return false;
+	}
+
+	$settings = new ConvertKit_Settings();
+	$settings->save(
+		array(
+			'app_server_site_secret' => sanitize_text_field( $response['site_secret'] ),
+		)
+	);
+
+	convertkit_schedule_app_server_heartbeat();
+
+	return true;
+
+}
+
+/**
+ * Schedules the daily Kit App Store app server heartbeat, if not already scheduled.
+ *
+ * @since   3.6.0
+ */
+function convertkit_schedule_app_server_heartbeat() {
+
+	if ( wp_next_scheduled( 'convertkit_app_server_heartbeat' ) ) {
+		return;
+	}
+
+	wp_schedule_event( time(), 'daily', 'convertkit_app_server_heartbeat' );
+
+}
+
+// Permit redirects to the Kit App Store app server.
+add_filter( 'allowed_redirect_hosts', array( convertkit_get_app_server(), 'allowed_redirect_hosts' ) );
 
 // Update Access Token when refreshed by the API class.
 add_action( 'convertkit_api_get_access_token', 'convertkit_maybe_update_credentials', 10, 2 );
