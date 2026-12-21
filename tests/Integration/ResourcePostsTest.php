@@ -85,6 +85,9 @@ class ResourcePostsTest extends WPTestCase
 		delete_option($this->resource->settings_name);
 		delete_option($this->resource->settings_name . '_last_queried');
 
+		// Clear any scheduled refresh of the Posts.
+		wp_clear_scheduled_hook(\ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME);
+
 		// Destroy the resource class we tested.
 		unset($this->resource);
 
@@ -319,5 +322,143 @@ class ResourcePostsTest extends WPTestCase
 		// Confirm that the function returns true, because resources exist.
 		$result = $this->resource->exist();
 		$this->assertSame($result, true);
+	}
+
+	/**
+	 * Test that maybe_schedule_refresh() schedules a refresh when the Posts have expired.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testMaybeScheduleRefreshWhenExpired()
+	{
+		$resource = $this->getResourceLastQueried(time() - HOUR_IN_SECONDS - 1);
+		$resource->maybe_schedule_refresh();
+		$this->assertNotFalse(wp_next_scheduled(\ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME));
+	}
+
+	/**
+	 * Test that maybe_schedule_refresh() schedules a refresh when the Posts have never been fetched.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testMaybeScheduleRefreshWhenNeverQueried()
+	{
+		$resource = $this->getResourceLastQueried(false);
+		$resource->maybe_schedule_refresh();
+		$this->assertNotFalse(wp_next_scheduled(\ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME));
+	}
+
+	/**
+	 * Test that maybe_schedule_refresh() doesn't schedule a refresh when the Posts haven't expired.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testMaybeScheduleRefreshWhenNotExpired()
+	{
+		$resource = $this->getResourceLastQueried(time());
+		$resource->maybe_schedule_refresh();
+		$this->assertFalse(wp_next_scheduled(\ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME));
+	}
+
+	/**
+	 * Test that maybe_schedule_refresh() only schedules one refresh when called more than once.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testMaybeScheduleRefreshOnlySchedulesOnce()
+	{
+		$resource = $this->getResourceLastQueried(time() - HOUR_IN_SECONDS - 1);
+		$resource->maybe_schedule_refresh();
+		$resource->maybe_schedule_refresh();
+		$this->assertCount(1, $this->getScheduledRefreshes());
+	}
+
+	/**
+	 * Test that maybe_schedule_refresh() doesn't schedule a refresh when the Plugin isn't connected to Kit.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testMaybeScheduleRefreshWhenNotConnected()
+	{
+		delete_option($this->settings::SETTINGS_NAME);
+		$resource = $this->getResourceLastQueried(time() - HOUR_IN_SECONDS - 1);
+		$resource->maybe_schedule_refresh();
+		$this->assertFalse(wp_next_scheduled(\ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME));
+	}
+
+	/**
+	 * Test that rendering the Broadcasts block or shortcode schedules a refresh when the Posts have expired.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testBroadcastsRenderSchedulesRefreshWhenExpired()
+	{
+		update_option($this->resource->settings_name . '_last_queried', time() - HOUR_IN_SECONDS - 1);
+		$block = new \ConvertKit_Block_Broadcasts();
+		$block->render([]);
+		$this->assertNotFalse(wp_next_scheduled(\ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME));
+	}
+
+	/**
+	 * Test that rendering the Broadcasts block's pagination by AJAX schedules a refresh when the Posts have expired.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testBroadcastsRenderAJAXSchedulesRefreshWhenExpired()
+	{
+		update_option($this->resource->settings_name . '_last_queried', time() - HOUR_IN_SECONDS - 1);
+		$block = new \ConvertKit_Block_Broadcasts();
+		$block->render_ajax(new \WP_REST_Request('GET', '/kit/v1/broadcasts'));
+		$this->assertNotFalse(wp_next_scheduled(\ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME));
+	}
+
+	/**
+	 * Test that rendering the Broadcasts block or shortcode doesn't schedule a refresh when the Posts haven't expired.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testBroadcastsRenderDoesNotScheduleRefreshWhenNotExpired()
+	{
+		$block = new \ConvertKit_Block_Broadcasts();
+		$block->render([]);
+		$this->assertFalse(wp_next_scheduled(\ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME));
+	}
+
+	/**
+	 * Returns a Posts resource class with the given last queried time.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   int|bool $lastQueried    Last queried timestamp, or false if never queried.
+	 * @return  \ConvertKit_Resource_Posts
+	 */
+	private function getResourceLastQueried($lastQueried)
+	{
+		if ($lastQueried === false) {
+			delete_option($this->resource->settings_name . '_last_queried');
+		} else {
+			update_option($this->resource->settings_name . '_last_queried', $lastQueried);
+		}
+
+		return new \ConvertKit_Resource_Posts();
+	}
+
+	/**
+	 * Returns the scheduled refresh events for the Posts.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @return  array
+	 */
+	private function getScheduledRefreshes()
+	{
+		$events = [];
+		foreach ( (array) _get_cron_array() as $hooks) {
+			if (isset($hooks[ \ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME ])) {
+				$events = array_merge($events, array_values($hooks[ \ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME ]));
+			}
+		}
+
+		return $events;
 	}
 }

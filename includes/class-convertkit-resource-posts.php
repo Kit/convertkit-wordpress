@@ -34,7 +34,7 @@ class ConvertKit_Resource_Posts extends ConvertKit_Resource_V4 {
 	 *
 	 * @var     int
 	 */
-	public $cache_duration = DAY_IN_SECONDS;
+	public $cache_duration = HOUR_IN_SECONDS;
 
 	/**
 	 * The key to use when alphabetically sorting resources.
@@ -79,6 +79,33 @@ class ConvertKit_Resource_Posts extends ConvertKit_Resource_V4 {
 		// Get last query time and existing resources.
 		$this->last_queried = get_option( $this->settings_name . '_last_queried' );
 		$this->resources    = get_option( $this->settings_name );
+
+	}
+
+	/**
+	 * Schedules a background refresh of the Posts if they've expired, as the Broadcasts
+	 * webhook only refreshes them when the Broadcasts import is enabled.
+	 *
+	 * @since   3.5.9
+	 */
+	public function maybe_schedule_refresh() {
+
+		// Bail if the Plugin isn't connected to Kit, as the refresh would fail on every request.
+		if ( ! $this->api ) {
+			return;
+		}
+
+		// Bail if the Posts haven't expired.
+		if ( time() <= ( (int) $this->last_queried + $this->cache_duration ) ) {
+			return;
+		}
+
+		// Bail if a refresh is already scheduled.
+		if ( wp_next_scheduled( ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME ) ) {
+			return;
+		}
+
+		wp_schedule_single_event( time(), ConvertKit_Broadcasts_Webhook::REFRESH_POSTS_EVENT_NAME );
 
 	}
 
