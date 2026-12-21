@@ -570,8 +570,9 @@ class ConvertKit_Block_Broadcasts extends ConvertKit_Block {
 		// Setup Settings class.
 		$settings = new ConvertKit_Settings();
 
-		// Fetch Posts.
+		// Fetch Posts, refreshing them in the background if they've expired.
 		$posts = new ConvertKit_Resource_Posts( 'output_broadcasts' );
+		$posts->maybe_schedule_refresh();
 
 		// If no Posts exist, bail.
 		if ( ! $posts->exist() ) {
@@ -652,8 +653,9 @@ class ConvertKit_Block_Broadcasts extends ConvertKit_Block {
 		// Setup Settings class.
 		$settings = new ConvertKit_Settings();
 
-		// Fetch Posts.
+		// Fetch Posts, refreshing them in the background if they've expired.
 		$posts = new ConvertKit_Resource_Posts( 'output_broadcasts' );
+		$posts->maybe_schedule_refresh();
 
 		// If no Posts exist, bail.
 		if ( ! $posts->exist() ) {
