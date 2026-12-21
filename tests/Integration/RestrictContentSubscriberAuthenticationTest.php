@@ -28,6 +28,15 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 	private $requests = [];
 
 	/**
+	 * The state of the subscriber in Kit, or null if the email address isn't a subscriber.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @var     null|string
+	 */
+	private $subscriberState = null;
+
+	/**
 	 * Performs actions before each test.
 	 *
 	 * @since   3.5.3
@@ -98,6 +107,119 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 		$this->assertCount(1, preg_grep('/v4\/subscribers$/', $urls));
 		$this->assertCount(0, preg_grep('/tags\//', $urls));
 		$this->assertStringContainsString('subscriber_authentication/send_code', end($urls));
+	}
+
+	/**
+	 * Test that a new subscriber is created as inactive when entering their email address on a Post
+	 * restricted by Tag, so they aren't active until they verify their email address.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testNewSubscriberCreatedAsInactiveBeforeVerification()
+	{
+		$this->authenticate('tag_' . $_ENV['CONVERTKIT_API_TAG_ID'], 'tag', 999);
+
+		// Confirm the subscriber was looked up in any state, then created as inactive.
+		$this->assertCount(1, $this->getRequests('/v4\/subscribers\?.*status=all/'));
+		$create = $this->getRequests('/v4\/subscribers$/');
+		$this->assertCount(1, $create);
+		$this->assertEquals('inactive', reset($create)['body']['state']);
+	}
+
+	/**
+	 * Test that an existing subscriber isn't created again when entering their email address on a Post
+	 * restricted by Tag, so their state isn't changed, and the code is still sent.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testExistingSubscriberNotCreatedBeforeVerification()
+	{
+		// Permit more than 3 codes for the same email address, as this test requests one per state.
+		add_filter(
+			'convertkit_restrict_content_rate_limits',
+			function ($limits) {
+				$limits['codes_per_email'] = 10;
+				return $limits;
+			}
+		);
+
+		foreach ( [ 'active', 'inactive', 'cancelled', 'bounced', 'complained' ] as $state ) {
+			$this->requests        = [];
+			$this->subscriberState = $state;
+
+			$this->authenticate('tag_' . $_ENV['CONVERTKIT_API_TAG_ID'], 'tag', 999);
+
+			// Confirm the subscriber wasn't created, and the code was sent.
+			$urls = array_column($this->requests, 'url');
+			$this->assertCount(0, preg_grep('/v4\/subscribers$/', $urls), $state);
+			$this->assertStringContainsString('subscriber_authentication/send_code', end($urls), $state);
+		}
+	}
+
+	/**
+	 * Test that an inactive subscriber is activated before being tagged with the Post's Tag
+	 * once they verify their email address.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testVerifiedInactiveSubscriberActivatedThenTagged()
+	{
+		$this->subscriberState = 'inactive';
+		$result                = $this->verify('tag_' . $_ENV['CONVERTKIT_API_TAG_ID']);
+
+		// Confirm the subscriber was activated, then tagged.
+		$this->assertEquals('signed-subscriber-id', $result);
+		$activate = $this->getRequests('/v4\/bulk\/subscribers$/');
+		$this->assertCount(1, $activate);
+		$this->assertEquals(
+			[
+				[
+					'email_address' => 'kit@example.com',
+					'state'         => 'active',
+				],
+			],
+			reset($activate)['body']['subscribers']
+		);
+		$tag = $this->getRequests('/tags\/' . $_ENV['CONVERTKIT_API_TAG_ID'] . '\/subscribers\/123456$/');
+		$this->assertCount(1, $tag);
+		$this->assertGreaterThan(key($activate), key($tag));
+	}
+
+	/**
+	 * Test that a subscriber who isn't inactive isn't activated, but is still tagged with the Post's Tag,
+	 * once they verify their email address, so unsubscribed, bounced and complained subscribers aren't made active.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testVerifiedSubscriberNotInactiveNotActivatedButTagged()
+	{
+		foreach ( [ 'active', 'cancelled', 'bounced', 'complained' ] as $state ) {
+			$this->requests        = [];
+			$this->subscriberState = $state;
+
+			$result = $this->verify('tag_' . $_ENV['CONVERTKIT_API_TAG_ID']);
+
+			// Confirm the subscriber wasn't activated, but was tagged.
+			$this->assertEquals('signed-subscriber-id', $result, $state);
+			$this->assertCount(0, $this->getRequests('/v4\/bulk\/subscribers$/'), $state);
+			$this->assertCount(1, $this->getRequests('/tags\/' . $_ENV['CONVERTKIT_API_TAG_ID'] . '\/subscribers\/123456$/'), $state);
+		}
+	}
+
+	/**
+	 * Test that a verified inactive subscriber isn't activated when the Post is restricted by Product,
+	 * as only Posts restricted by Tag create subscribers.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testVerifiedInactiveSubscriberNotActivatedWhenPostRestrictedByProduct()
+	{
+		$this->subscriberState = 'inactive';
+		$result                = $this->verify('product_' . $_ENV['CONVERTKIT_API_PRODUCT_ID']);
+
+		// Confirm the subscriber wasn't activated.
+		$this->assertEquals('signed-subscriber-id', $result);
+		$this->assertCount(0, $this->getRequests('/v4\/bulk\/subscribers$/'));
 	}
 
 	/**
@@ -302,6 +424,24 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 	}
 
 	/**
+	 * Returns the Kit API requests made whose URL matches the given pattern, keyed by the order they were made.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   string $pattern    Regular expression.
+	 * @return  array
+	 */
+	private function getRequests($pattern)
+	{
+		return array_filter(
+			$this->requests,
+			function ($request) use ($pattern) {
+				return preg_match($pattern, $request['url']) === 1;
+			}
+		);
+	}
+
+	/**
 	 * Mocks Kit API requests, storing each request made and returning a response.
 	 *
 	 * @since   3.5.3
@@ -324,13 +464,20 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 			'body' => isset($args['body']) && is_string($args['body']) ? json_decode($args['body'], true) : null,
 		];
 
+		// The subscriber, as returned by Kit.
+		$subscriber = [
+			'id'            => 123456,
+			'email_address' => 'kit@example.com',
+			'state'         => $this->subscriberState ?? 'active',
+		];
+
 		return [
 			'headers'  => [],
 			'body'     => wp_json_encode(
 				[
-					'subscriber'    => [
-						'id' => 123456,
-					],
+					'subscriber'    => $subscriber,
+					'subscribers'   => is_null($this->subscriberState) ? [] : [ $subscriber ],
+					'failures'      => [],
 					'token'         => 'token',
 					'subscriber_id' => 'signed-subscriber-id',
 					'id'            => 123456,
