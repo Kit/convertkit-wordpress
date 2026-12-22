@@ -473,8 +473,8 @@ class ConvertKit_Output_Restrict_Content {
 		$this->resource_type = $this->get_resource_type();
 		$this->resource_id   = $this->get_resource_id();
 
-		// If Restrict Content is by tag, create the subscriber so the code can be sent.
-		// They're tagged once they verify their email address in subscriber_authentication_verify().
+		// If Restrict Content is by tag, create the subscriber as inactive if they don't exist, so the code can be sent.
+		// They're activated and tagged once they verify their email address in subscriber_authentication_verify().
 		if ( $this->resource_type === 'tag' ) {
 			// Check spam protection (reCAPTCHA or Cloudflare Turnstile, depending on Plugin settings).
 			$spam_protection = new ConvertKit_Spam_Protection();
@@ -486,8 +486,8 @@ class ConvertKit_Output_Restrict_Content {
 				return;
 			}
 
-			// Create subscriber.
-			$result = $this->api->create_subscriber( $email );
+			// Create subscriber as inactive, if they don't exist.
+			$result = $this->maybe_create_inactive_subscriber( $email );
 
 			// Bail if an error occurred.
 			if ( is_wp_error( $result ) ) {
@@ -949,6 +949,14 @@ class ConvertKit_Output_Restrict_Content {
 			return $profile;
 		}
 
+		// Activate the subscriber if they're inactive, now their email address is verified.
+		$result = $this->maybe_activate_subscriber( absint( $profile['id'] ) );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
 		// Tag subscriber.
 		$result = $this->api->tag_subscriber( absint( $this->resource_id ), absint( $profile['id'] ) );
 
@@ -959,6 +967,93 @@ class ConvertKit_Output_Restrict_Content {
 
 		// Clear the cached profile, as it doesn't include the Tag.
 		unset( $this->profiles[ $signed_subscriber_id ] );
+
+		return true;
+
+	}
+
+	/**
+	 * Creates the subscriber as inactive if they don't exist in Kit, so Kit can send them a code
+	 * without adding an active subscriber before they verify their email address.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   string $email  Email address.
+	 * @return  bool|WP_Error
+	 */
+	private function maybe_create_inactive_subscriber( $email ) {
+
+		// Find the subscriber in any state.
+		$subscribers = $this->api->get_subscribers( 'all', $email );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $subscribers ) ) {
+			return $subscribers;
+		}
+
+		// Bail if the subscriber exists, so their state isn't changed.
+		if ( ! empty( $subscribers['subscribers'] ) ) {
+			return false;
+		}
+
+		// Create subscriber.
+		$result = $this->api->create_subscriber( $email, '', 'inactive' );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		return true;
+
+	}
+
+	/**
+	 * Activates the subscriber if they're inactive, once they've verified their email address.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   int $subscriber_id  Subscriber ID.
+	 * @return  bool|WP_Error
+	 */
+	private function maybe_activate_subscriber( $subscriber_id ) {
+
+		// Get the subscriber.
+		$subscriber = $this->api->get_subscriber( $subscriber_id );
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $subscriber ) ) {
+			return $subscriber;
+		}
+
+		// Bail if the subscriber isn't inactive, so unsubscribed, bounced and complained subscribers aren't made active.
+		if ( $subscriber['subscriber']['state'] !== 'inactive' ) {
+			return false;
+		}
+
+		// Activate subscriber.
+		$result = $this->api->create_subscribers(
+			array(
+				array(
+					'email_address' => $subscriber['subscriber']['email_address'],
+					'state'         => 'active',
+				),
+			)
+		);
+
+		// Bail if an error occurred.
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		// Bail if Kit refused to activate the subscriber, as Kit returns a 200 listing them in failures.
+		if ( ! empty( $result['failures'] ) ) {
+			$errors = isset( $result['failures'][0]['errors'] ) ? (array) $result['failures'][0]['errors'] : array();
+			return new WP_Error(
+				'convertkit_restrict_content_activate_subscriber',
+				count( $errors ) ? implode( ' ', $errors ) : __( 'The subscriber could not be activated.', 'convertkit' )
+			);
+		}
 
 		return true;
 
