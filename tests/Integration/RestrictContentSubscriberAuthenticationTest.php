@@ -37,6 +37,15 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 	private $subscriberState = null;
 
 	/**
+	 * The failures Kit returns when activating the subscriber.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @var     array
+	 */
+	private $activateFailures = [];
+
+	/**
 	 * Performs actions before each test.
 	 *
 	 * @since   3.5.3
@@ -183,6 +192,31 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 		$tag = $this->getRequests('/tags\/' . $_ENV['CONVERTKIT_API_TAG_ID'] . '\/subscribers\/123456$/');
 		$this->assertCount(1, $tag);
 		$this->assertGreaterThan(key($activate), key($tag));
+	}
+
+	/**
+	 * Test that an inactive subscriber isn't tagged, and verification returns an error, when Kit
+	 * refuses to activate them.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testVerifiedInactiveSubscriberNotTaggedWhenActivationFails()
+	{
+		$this->subscriberState  = 'inactive';
+		$this->activateFailures = [
+			[
+				'subscriber' => [
+					'email_address' => 'kit@example.com',
+				],
+				'errors'     => [ 'Subscriber could not be activated.' ],
+			],
+		];
+		$result                 = $this->verify('tag_' . $_ENV['CONVERTKIT_API_TAG_ID']);
+
+		// Confirm an error was returned, and the subscriber wasn't tagged.
+		$this->assertInstanceOf(\WP_Error::class, $result);
+		$this->assertEquals('Subscriber could not be activated.', $result->get_error_message());
+		$this->assertCount(0, $this->getRequests('/tags\//'));
 	}
 
 	/**
@@ -477,7 +511,7 @@ class RestrictContentSubscriberAuthenticationTest extends WPTestCase
 				[
 					'subscriber'    => $subscriber,
 					'subscribers'   => is_null($this->subscriberState) ? [] : [ $subscriber ],
-					'failures'      => [],
+					'failures'      => $this->activateFailures,
 					'token'         => 'token',
 					'subscriber_id' => 'signed-subscriber-id',
 					'id'            => 123456,

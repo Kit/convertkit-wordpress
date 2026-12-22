@@ -1046,6 +1046,15 @@ class ConvertKit_Output_Restrict_Content {
 			return $result;
 		}
 
+		// Bail if Kit refused to activate the subscriber, as Kit returns a 200 listing them in failures.
+		if ( ! empty( $result['failures'] ) ) {
+			$errors = isset( $result['failures'][0]['errors'] ) ? (array) $result['failures'][0]['errors'] : array();
+			return new WP_Error(
+				'convertkit_restrict_content_activate_subscriber',
+				count( $errors ) ? implode( ' ', $errors ) : __( 'The subscriber could not be activated.', 'convertkit' )
+			);
+		}
+
 		return true;
 
 	}
