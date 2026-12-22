@@ -41,7 +41,49 @@ class ConvertKit_Admin_Section_Comments extends ConvertKit_Admin_Section_Base {
 			),
 		);
 
+		// Enqueue scripts and CSS.
+		add_action( 'convertkit_admin_settings_enqueue_scripts', array( $this, 'enqueue_scripts' ) );
+		add_action( 'convertkit_admin_settings_enqueue_styles', array( $this, 'enqueue_styles' ) );
+
 		parent::__construct();
+
+	}
+
+	/**
+	 * Enqueues scripts for the Settings > Comments screen.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   string $section    Settings section / tab.
+	 */
+	public function enqueue_scripts( $section ) {
+
+		// Bail if we're not on the comments section.
+		if ( $section !== $this->name ) {
+			return;
+		}
+
+		// Enqueue Select2 JS.
+		convertkit_select2_enqueue_scripts();
+
+	}
+
+	/**
+	 * Enqueues styles for the Settings > Comments screen.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   string $section    Settings section / tab.
+	 */
+	public function enqueue_styles( $section ) {
+
+		// Bail if we're not on the comments section.
+		if ( $section !== $this->name ) {
+			return;
+		}
+
+		// Enqueue Select2 CSS.
+		convertkit_select2_enqueue_styles();
 
 	}
 
@@ -129,14 +171,16 @@ class ConvertKit_Admin_Section_Comments extends ConvertKit_Admin_Section_Base {
 	 */
 	public function subscribe_callback( $args ) {
 
+		echo '<div class="convertkit-select2-container">';
 		echo convertkit_get_subscription_dropdown_field( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			$this->settings_key . '[subscribe]',
 			$this->settings->subscribe(),
 			'subscribe',
-			'widefat',
+			'convertkit-select2',
 			'settings'
 		);
 		echo $this->get_description( $args['description'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '</div>';
 
 	}
 
