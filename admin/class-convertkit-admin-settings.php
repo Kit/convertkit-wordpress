@@ -331,6 +331,7 @@ class ConvertKit_Admin_Settings {
 			'general'      => new ConvertKit_Admin_Section_General(),
 			'tools'        => new ConvertKit_Admin_Section_Tools(),
 			'broadcasts'   => new ConvertKit_Admin_Section_Broadcasts(),
+			'comments'     => new ConvertKit_Admin_Section_Comments(),
 			'form-entries' => new ConvertKit_Admin_Section_Form_Entries(),
 		);
 

@@ -203,6 +203,7 @@ class WP_ConvertKit {
 		$this->classes['broadcasts_exporter']                         = new ConvertKit_Broadcasts_Exporter();
 		$this->classes['broadcasts_importer']                         = new ConvertKit_Broadcasts_Importer();
 		$this->classes['broadcasts_webhook']                          = new ConvertKit_Broadcasts_Webhook();
+		$this->classes['comments']                                    = new ConvertKit_Comments();
 		$this->classes['elementor']                                   = new ConvertKit_Elementor();
 		$this->classes['gutenberg']                                   = new ConvertKit_Gutenberg();
 		$this->classes['mcp']                     = new ConvertKit_MCP();
