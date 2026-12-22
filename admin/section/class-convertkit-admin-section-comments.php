@@ -63,6 +63,7 @@ class ConvertKit_Admin_Section_Comments extends ConvertKit_Admin_Section_Base {
 				'description' => array(
 					__( 'Displays a checkbox on the comment form. Commenters who check it are subscribed when their comment is approved.', 'convertkit' ),
 					__( 'Choose a form with double opt-in enabled, so commenters confirm their email address before receiving emails.', 'convertkit' ),
+					__( 'Can be changed for each Post in the Kit settings when editing the Post.', 'convertkit' ),
 				),
 			)
 		);

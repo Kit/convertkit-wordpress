@@ -157,6 +157,20 @@ class ConvertKit_Post {
 	}
 
 	/**
+	 * Returns the comment form subscribe setting for the Post: -1 to use the Comments settings,
+	 * 0 or an empty string for none, 'subscribe', or a form, tag or sequence e.g. form:123.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @return  string
+	 */
+	public function get_comments() {
+
+		return (string) $this->settings['comments'];
+
+	}
+
+	/**
 	 * Returns the restrict content setting's resource type.
 	 *
 	 * @since   2.1.0
@@ -341,6 +355,7 @@ class ConvertKit_Post {
 			'landing_page'     => '0',  // 0: None, 1+: Specific Landing Page ID.
 			'tag'              => '0',  // 0: None, 1+: Specific Tag ID.
 			'restrict_content' => '0',  // 0: None, form_<id> / tag_<id> / product_<id>: restrict to that resource.
+			'comments'         => '-1', // -1: Comments settings, 0: None, subscribe / form:<id> / tag:<id> / sequence:<id>: subscribe commenters to that resource.
 		);
 
 		/**

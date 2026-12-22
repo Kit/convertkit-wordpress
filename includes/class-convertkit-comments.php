@@ -57,7 +57,7 @@ class ConvertKit_Comments {
 	public function output_checkbox( $submit_field, $args ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
 
 		// Bail if commenters to this Post aren't subscribed.
-		if ( ! $this->get_subscribe_setting() ) {
+		if ( ! $this->get_subscribe_setting( get_the_ID() ) ) {
 			return $submit_field;
 		}
 
@@ -84,7 +84,7 @@ class ConvertKit_Comments {
 	 * @param   int|string $comment_approved   1 if approved, 0 if not, 'spam' or 'trash'.
 	 * @param   array      $commentdata        Comment data.
 	 */
-	public function comment_posted( $comment_id, $comment_approved, $commentdata ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
+	public function comment_posted( $comment_id, $comment_approved, $commentdata ) {
 
 		// Bail if the commenter didn't check the checkbox.
 		if ( empty( $_POST[ self::FIELD_NAME ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
@@ -92,7 +92,7 @@ class ConvertKit_Comments {
 		}
 
 		// Bail if commenters to this Post aren't subscribed.
-		$subscribe = $this->get_subscribe_setting();
+		$subscribe = $this->get_subscribe_setting( absint( $commentdata['comment_post_ID'] ) );
 		if ( ! $subscribe ) {
 			return;
 		}
@@ -220,17 +220,28 @@ class ConvertKit_Comments {
 	}
 
 	/**
-	 * Returns what commenters are subscribed to, from the Comments settings.
-	 * Returns an empty string if they aren't subscribed.
+	 * Returns what commenters to the given Post are subscribed to: the Post's setting, or
+	 * the Comments settings if the Post uses the default. Returns an empty string if they
+	 * aren't subscribed.
 	 *
 	 * @since   3.5.9
 	 *
+	 * @param   int $post_id    Post ID.
 	 * @return  string
 	 */
-	public function get_subscribe_setting() {
+	public function get_subscribe_setting( $post_id ) {
 
-		$settings  = new ConvertKit_Settings_Comments();
-		$subscribe = $settings->subscribe();
+		$subscribe = '-1';
+		if ( $post_id ) {
+			$post      = new ConvertKit_Post( $post_id );
+			$subscribe = $post->get_comments();
+		}
+
+		// Use the Comments settings if the Post uses the default.
+		if ( $subscribe === '-1' ) {
+			$settings  = new ConvertKit_Settings_Comments();
+			$subscribe = $settings->subscribe();
+		}
 
 		// Only permit 'subscribe', or a form, tag or sequence.
 		if ( $subscribe !== 'subscribe' && ! preg_match( '/^(form|tag|sequence):\d+$/', $subscribe ) ) {

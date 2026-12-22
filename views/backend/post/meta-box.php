@@ -224,6 +224,40 @@
 				</div>
 			</td>
 		</tr>
+
+		<!-- Comments -->
+		<?php
+		if ( post_type_supports( $post->post_type, 'comments' ) ) {
+			?>
+			<tr valign="top">
+				<th scope="row">
+					<label for="wp-convertkit-comments"><?php esc_html_e( 'Comments', 'convertkit' ); ?></label>
+				</th>
+				<td>
+					<?php
+					echo convertkit_get_subscription_dropdown_field( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+						'wp-convertkit[comments]',
+						( $convertkit_post->get_comments() === '0' ? '' : $convertkit_post->get_comments() ),
+						'wp-convertkit-comments',
+						'widefat',
+						'post_settings',
+						array(
+							'-1' => __( 'Default', 'convertkit' ),
+						)
+					);
+					?>
+					<p class="description">
+						<?php esc_html_e( 'Displays a checkbox on the comment form. Commenters who check it are subscribed when their comment is approved.', 'convertkit' ); ?>
+						<br />
+						<code><?php esc_html_e( 'Default', 'convertkit' ); ?></code>
+						<?php esc_html_e( ': Uses the setting on the', 'convertkit' ); ?>
+						<a href="<?php echo esc_url( add_query_arg( 'tab', 'comments', $settings_link ) ); ?>"><?php esc_html_e( 'Comments settings page', 'convertkit' ); ?></a>
+					</p>
+				</td>
+			</tr>
+			<?php
+		}
+		?>
 	</tbody>
 </table>
 

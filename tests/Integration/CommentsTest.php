@@ -131,6 +131,30 @@ class CommentsTest extends WPTestCase
 	}
 
 	/**
+	 * Test that the checkbox isn't output when the Post is set to not subscribe commenters.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCheckboxNotOutputWhenPostSetToNone()
+	{
+		$this->saveSettings([ 'subscribe' => 'subscribe' ]);
+
+		foreach ( [ '0', '' ] as $setting ) {
+			$this->assertStringNotContainsString(\ConvertKit_Comments::FIELD_NAME, $this->getSubmitField($this->createPost($setting)), $setting);
+		}
+	}
+
+	/**
+	 * Test that the checkbox is output when the Post subscribes commenters, even though the Comments settings don't.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCheckboxOutputWhenPostOverridesSettings()
+	{
+		$this->assertStringContainsString(\ConvertKit_Comments::FIELD_NAME, $this->getSubmitField($this->createPost('tag:' . $_ENV['CONVERTKIT_API_TAG_ID'])));
+	}
+
+	/**
 	 * Test that a commenter who checks the checkbox is subscribed to the form when their comment is approved
 	 * on posting, created as inactive so the form's double opt-in setting is honored.
 	 *
@@ -239,6 +263,34 @@ class CommentsTest extends WPTestCase
 	}
 
 	/**
+	 * Test that a commenter isn't subscribed when the Post is set to not subscribe commenters,
+	 * even if the checkbox is submitted.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testNotSubscribedWhenPostSetToNone()
+	{
+		$this->saveSettings([ 'subscribe' => 'subscribe' ]);
+		$this->postComment($this->createPost('0'), 1);
+
+		$this->assertCount(0, $this->requests);
+	}
+
+	/**
+	 * Test that the Post's setting is used to subscribe the commenter, instead of the Comments settings.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testSubscribedUsingPostSetting()
+	{
+		$this->saveSettings([ 'subscribe' => 'form:' . $_ENV['CONVERTKIT_API_FORM_ID'] ]);
+		$this->postComment($this->createPost('tag:' . $_ENV['CONVERTKIT_API_TAG_ID']), 1);
+
+		$this->assertCount(0, $this->getRequests('/forms\//'));
+		$this->assertCount(1, $this->getRequests('/tags\/' . $_ENV['CONVERTKIT_API_TAG_ID'] . '\/subscribers\/123456$/'));
+	}
+
+	/**
 	 * Test that the Comments settings only save permitted subscribe values, and fall back to the default label.
 	 *
 	 * @since   3.5.9
@@ -275,17 +327,27 @@ class CommentsTest extends WPTestCase
 	}
 
 	/**
-	 * Creates a Post with comments open.
+	 * Creates a Post with the given comments setting.
 	 *
 	 * @since   3.5.9
 	 *
+	 * @param   string $comments   Post's comments setting.
 	 * @return  int
 	 */
-	private function createPost()
+	private function createPost($comments = '-1')
 	{
 		return static::factory()->post->create(
 			[
 				'comment_status' => 'open',
+				'meta_input'     => [
+					'_wp_convertkit_post_meta' => [
+						'form'             => '0',
+						'landing_page'     => '',
+						'tag'              => '',
+						'restrict_content' => '0',
+						'comments'         => $comments,
+					],
+				],
 			]
 		);
 	}
