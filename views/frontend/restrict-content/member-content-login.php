@@ -14,7 +14,7 @@
 <div id="convertkit-restrict-content" class="convertkit-login <?php echo esc_attr( implode( ' ', map_deep( $css_classes, 'sanitize_html_class' ) ) ); ?>" style="<?php echo esc_attr( implode( ';', $css_styles ) ); ?>">
 	<div class="convertkit-restrict-content-actions convertkit-restrict-content-content">
 		<?php
-		require 'login-email.php';
+		require __DIR__ . '/login-email.php';
 		?>
 	</div>
 </div>

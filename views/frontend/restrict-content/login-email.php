@@ -42,7 +42,7 @@ $resource_id   = ( isset( $resource_id ) ? $resource_id : 0 );
 
 <?php
 // Output notices.
-require 'notices.php';
+require __DIR__ . '/notices.php';
 ?>
 
 <small><?php echo esc_html( WP_ConvertKit()->get_class( 'output_restrict_content' )->restrict_content_settings->get_by_key( 'email_description_text' ) ); ?></small>

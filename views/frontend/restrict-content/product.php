@@ -13,7 +13,7 @@
 
 <div id="convertkit-restrict-content">
 	<?php
-	require 'header.php';
+	require __DIR__ . '/header.php';
 
 	// Output product button, if specified.
 	if ( isset( $button ) ) {
@@ -21,9 +21,9 @@
 	}
 
 	// Output a login link or form.
-	require 'login.php';
+	require __DIR__ . '/login.php';
 
 	// Output notices.
-	require 'notices.php';
+	require __DIR__ . '/notices.php';
 	?>
 </div>

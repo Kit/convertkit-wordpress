@@ -15,7 +15,7 @@ if ( $this->settings->scripts_disabled() ) {
 		<?php echo esc_html( $this->restrict_content_settings->get_by_key( 'email_text' ) ); ?>
 	</p>
 	<?php
-	require 'login-email.php';
+	require __DIR__ . '/login-email.php';
 } else {
 	// Just output the paragraph with a link to login, which will trigger the modal to display.
 	?>

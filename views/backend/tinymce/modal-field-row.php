@@ -24,7 +24,7 @@ if ( isset( $field['condition'] ) ) {
 	</div>
 	<div class="right<?php echo ! empty( $condition ) ? ' ' . esc_attr( $condition ) : ''; ?>">
 		<?php
-		require 'modal-field.php';
+		require __DIR__ . '/modal-field.php';
 		?>
 	</div>
 </div>
