@@ -853,6 +853,49 @@ class RestrictContentTest extends WPTestCase
 	}
 
 	/**
+	 * Test that the Member Content views are loaded from the Plugin, and not from files with the same name
+	 * in the current working directory, such as a login.php file in the site's root.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRestrictedContentViewsNotLoadedFromWorkingDirectory()
+	{
+		// Store Credentials and the Product in Plugin's settings.
+		$this->storeCredentials();
+		$this->storeProduct();
+
+		// Create files with the same names as the Plugin's views in a temporary working directory.
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		global $wp_filesystem;
+		WP_Filesystem();
+		$directory = get_temp_dir() . 'convertkit-' . wp_generate_password( 8, false, false );
+		wp_mkdir_p( $directory );
+		foreach ( [ 'header.php', 'login.php', 'notices.php' ] as $file ) {
+			$wp_filesystem->put_contents( $directory . '/' . $file, '<?php echo "Working directory ' . $file . '";' );
+		}
+		$cwd = getcwd();
+		chdir( $directory );
+
+		// Load a restricted Post and restrict its content.
+		$post_id = $this->createRestrictedPost('<p>Teaser content.</p><!--more--><p>Member-only content.</p>');
+		$this->go_to(get_permalink($post_id));
+		the_post();
+		$this->resource->initialize_classes();
+		$output = $this->resource->maybe_restrict_content(get_the_content());
+
+		// Restore the working directory, and remove the temporary files.
+		chdir( $cwd );
+		foreach ( [ 'header.php', 'login.php', 'notices.php' ] as $file ) {
+			wp_delete_file( $directory . '/' . $file );
+		}
+		$wp_filesystem->rmdir( $directory );
+
+		// Confirm the Plugin's views were output, and not the working directory's files.
+		$this->assertStringNotContainsString('Working directory', $output);
+		$this->assertStringContainsString('convertkit-restrict-content', $output);
+	}
+
+	/**
 	 * Test that a frontend request for a restricted Post with a search term doesn't return the Post
 	 * when the search only matches its restricted content, as WordPress applies the search term
 	 * even though the request isn't a search.

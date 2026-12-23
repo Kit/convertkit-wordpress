@@ -23,7 +23,7 @@
 			</div>
 
 			<?php
-			require 'notices.php';
+			require __DIR__ . '/notices.php';
 			?>
 
 			<div>

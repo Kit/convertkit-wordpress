@@ -17,7 +17,7 @@
 	<?php
 	// Output each Field.
 	foreach ( $shortcode['fields'] as $field_name => $field ) {
-		include 'modal-field-row.php';
+		include __DIR__ . '/modal-field-row.php';
 	}
 	?>
 </form>

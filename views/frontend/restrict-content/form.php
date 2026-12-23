@@ -13,6 +13,6 @@ echo $form; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 <div id="convertkit-restrict-content">
 	<?php
 	// Output a login link or form.
-	require 'login.php';
+	require __DIR__ . '/login.php';
 	?>
 </div>

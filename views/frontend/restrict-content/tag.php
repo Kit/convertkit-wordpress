@@ -14,7 +14,7 @@
 <div id="convertkit-restrict-content">
 	<div class="convertkit-restrict-content-actions">
 		<?php
-		require 'header.php';
+		require __DIR__ . '/header.php';
 		?>
 
 		<form class="convertkit-restrict-content-form" action="<?php echo esc_attr( add_query_arg( array( 'convertkit_login' => 1 ), get_permalink( $post_id ) ) ); ?>#convertkit-restrict-content" method="post">
@@ -49,11 +49,11 @@
 		// Output a login link or form if scripts are enabled. Login is always
 		// required for tag-restricted content, matching form/product behaviour.
 		if ( ! $this->settings->scripts_disabled() ) {
-			require 'login.php';
+			require __DIR__ . '/login.php';
 		}
 
 		// Output notices.
-		require 'notices.php';
+		require __DIR__ . '/notices.php';
 		?>
 	</div>
 </div>

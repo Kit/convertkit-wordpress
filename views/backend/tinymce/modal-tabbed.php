@@ -58,7 +58,7 @@
 							$field = $shortcode['fields'][ $field_name ];
 
 							// Output Field.
-							include 'modal-field-row.php';
+							include __DIR__ . '/modal-field-row.php';
 						}
 						?>
 					</div>
