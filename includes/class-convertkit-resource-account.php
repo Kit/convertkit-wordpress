@@ -72,6 +72,10 @@ class ConvertKit_Resource_Account extends ConvertKit_Resource_V4 {
 	 */
 	public function refresh() {
 
+		// Store the access token used, so credentials are only deleted if it's still the stored token.
+		$settings     = new ConvertKit_Settings();
+		$access_token = $settings->get_access_token();
+
 		// Query API for account details.
 		$results = $this->api->get_account();
 
@@ -83,7 +87,7 @@ class ConvertKit_Resource_Account extends ConvertKit_Resource_V4 {
 		// If an error occurred, maybe delete credentials from the Plugin's settings
 		// if the error is a 401 unauthorized.
 		if ( is_wp_error( $results ) ) {
-			convertkit_maybe_delete_credentials( $results, CONVERTKIT_OAUTH_CLIENT_ID );
+			convertkit_maybe_delete_credentials( $results, CONVERTKIT_OAUTH_CLIENT_ID, $access_token );
 			return $results;
 		}
 
