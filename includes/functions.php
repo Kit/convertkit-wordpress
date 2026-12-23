@@ -941,10 +941,11 @@ function convertkit_delete_credentials( $client_id ) {
  *
  * @since   3.1.1
  *
- * @param   WP_Error $result      Error result.
- * @param   string   $client_id   OAuth Client ID used for the Access and Refresh Tokens.
+ * @param   WP_Error $result                  Error result.
+ * @param   string   $client_id               OAuth Client ID used for the Access and Refresh Tokens.
+ * @param   string   $invalid_access_token    Access Token that resulted in the error.
  */
-function convertkit_maybe_delete_credentials( $result, $client_id ) {
+function convertkit_maybe_delete_credentials( $result, $client_id, $invalid_access_token = '' ) {
 
 	// Don't save these credentials if they're not for this Client ID.
 	// They're for another Kit Plugin that uses OAuth.
@@ -958,10 +959,19 @@ function convertkit_maybe_delete_credentials( $result, $client_id ) {
 		return;
 	}
 
+	// Bypass the options cache, as another request may have refreshed the tokens.
+	wp_cache_delete( 'alloptions', 'options' );
+	wp_cache_delete( ConvertKit_Settings::SETTINGS_NAME, 'options' );
+	$settings = new ConvertKit_Settings();
+
+	// Don't delete credentials if the stored access token isn't the one that failed, as another request refreshed it.
+	if ( ! empty( $invalid_access_token ) && $settings->get_access_token() !== $invalid_access_token ) {
+		return;
+	}
+
 	// Persist an error notice in the WordPress Administration until the user fixes the problem.
 	WP_ConvertKit()->get_class( 'admin_notices' )->add( 'authorization_failed' );
 
-	$settings = new ConvertKit_Settings();
 	$settings->delete_credentials();
 
 }
@@ -1002,4 +1012,4 @@ add_action( 'convertkit_api_revoke_tokens', 'convertkit_delete_credentials', 10,
 
 // Delete credentials if the API class uses a invalid access token.
 // This prevents the Plugin making repetitive API requests that will 401.
-add_action( 'convertkit_api_access_token_invalid', 'convertkit_maybe_delete_credentials', 10, 2 );
+add_action( 'convertkit_api_access_token_invalid', 'convertkit_maybe_delete_credentials', 10, 3 );

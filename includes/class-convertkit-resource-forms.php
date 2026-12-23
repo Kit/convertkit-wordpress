@@ -68,13 +68,17 @@ class ConvertKit_Resource_Forms extends ConvertKit_Resource_V4 {
 	 */
 	public function refresh() {
 
+		// Store the access token used, so credentials are only deleted if it's still the stored token.
+		$settings     = new ConvertKit_Settings();
+		$access_token = $settings->get_access_token();
+
 		// Call parent refresh method.
 		$result = parent::refresh();
 
 		// If an error occurred, maybe delete credentials from the Plugin's settings
 		// if the error is a 401 unauthorized.
 		if ( is_wp_error( $result ) ) {
-			convertkit_maybe_delete_credentials( $result, CONVERTKIT_OAUTH_CLIENT_ID );
+			convertkit_maybe_delete_credentials( $result, CONVERTKIT_OAUTH_CLIENT_ID, $access_token );
 		}
 
 		return $result;
