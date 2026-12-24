@@ -273,6 +273,7 @@ class PostMetaDuplicateTest extends WPRestApiTestCase
 			'landing_page'     => '0',
 			'tag'              => '0',
 			'restrict_content' => '0',
+			'comments'         => '-1',
 		];
 	}
 }
