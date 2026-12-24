@@ -166,7 +166,13 @@ class KitComments extends \Codeception\Module
 		// Check that no PHP warnings or notices were output.
 		$I->checkNoWarningsAndNoticesOnScreen($I);
 
-		$I->checkOption('#comment-status-' . $status);
+		// The status radio buttons have no IDs, so select by value.
+		$values = [
+			'approved' => '1',
+			'pending'  => '0',
+			'spam'     => 'spam',
+		];
+		$I->checkOption('input[name="comment_status"][value="' . $values[ $status ] . '"]');
 		$I->click('#save');
 
 		// Check that no PHP warnings or notices were output.
