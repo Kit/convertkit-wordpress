@@ -141,7 +141,7 @@ class ConvertKit_Comments {
 		}
 
 		// Bail if the commenter didn't check the checkbox, or has already been subscribed.
-		$subscribe = get_comment_meta( $comment->comment_ID, self::META_KEY, true );
+		$subscribe = get_comment_meta( (int) $comment->comment_ID, self::META_KEY, true );
 		if ( ! $subscribe ) {
 			return false;
 		}
@@ -159,7 +159,7 @@ class ConvertKit_Comments {
 		}
 
 		// Remove the setting first, so the commenter is only subscribed once.
-		delete_comment_meta( $comment->comment_ID, self::META_KEY );
+		delete_comment_meta( (int) $comment->comment_ID, self::META_KEY );
 
 		$api = new ConvertKit_API_V4(
 			CONVERTKIT_OAUTH_CLIENT_ID,
@@ -196,7 +196,7 @@ class ConvertKit_Comments {
 					return $this->get_result( $api->add_subscriber_to_legacy_form( $resource_id, $subscriber['subscriber']['id'] ) );
 				}
 
-				return $this->get_result( $api->add_subscriber_to_form( $resource_id, $subscriber['subscriber']['id'], (string) get_permalink( $comment->comment_post_ID ) ) );
+				return $this->get_result( $api->add_subscriber_to_form( $resource_id, $subscriber['subscriber']['id'], (string) get_permalink( (int) $comment->comment_post_ID ) ) );
 
 			case 'sequence':
 				$subscriber = $api->create_subscriber( $email, $first_name );
