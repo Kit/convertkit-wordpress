@@ -100,6 +100,10 @@ class ConvertKit_Plugin_Sidebar_Post_Settings extends ConvertKit_Plugin_Sidebar 
 				'type'    => 'string',
 				'default' => $this->get_default_value( 'restrict_content' ),
 			),
+			'comments'         => array(
+				'type'    => 'string',
+				'default' => $this->get_default_value( 'comments' ),
+			),
 		);
 
 	}
@@ -218,6 +222,42 @@ class ConvertKit_Plugin_Sidebar_Post_Settings extends ConvertKit_Plugin_Sidebar 
 			}
 		}
 
+		// Get Comments options.
+		$convertkit_sequences = new ConvertKit_Resource_Sequences( 'post_settings' );
+		$comments             = array(
+			'-1'        => esc_html__( 'Default', 'convertkit' ),
+			'0'         => esc_html__( '(Do not subscribe)', 'convertkit' ),
+			'subscribe' => esc_html__( 'Subscribe', 'convertkit' ),
+		);
+		$non_legacy_forms     = $convertkit_forms->get_non_legacy();
+		if ( is_array( $non_legacy_forms ) && count( $non_legacy_forms ) ) {
+			$comments['forms'] = array(
+				'label'  => esc_html__( 'Forms', 'convertkit' ),
+				'values' => array(),
+			);
+			foreach ( $non_legacy_forms as $form ) {
+				$comments['forms']['values'][ 'form:' . absint( $form['id'] ) ] = sprintf( '%s [%s]', sanitize_text_field( $form['name'] ), sanitize_text_field( $form['format'] ) );
+			}
+		}
+		if ( $convertkit_sequences->exist() ) {
+			$comments['sequences'] = array(
+				'label'  => esc_html__( 'Sequences', 'convertkit' ),
+				'values' => array(),
+			);
+			foreach ( $convertkit_sequences->get() as $sequence ) {
+				$comments['sequences']['values'][ 'sequence:' . absint( $sequence['id'] ) ] = sanitize_text_field( $sequence['name'] );
+			}
+		}
+		if ( $convertkit_tags->exist() ) {
+			$comments['tags'] = array(
+				'label'  => esc_html__( 'Tags', 'convertkit' ),
+				'values' => array(),
+			);
+			foreach ( $convertkit_tags->get() as $tag ) {
+				$comments['tags']['values'][ 'tag:' . absint( $tag['id'] ) ] = sanitize_text_field( $tag['name'] );
+			}
+		}
+
 		return array(
 			'form'             => array(
 				'label'         => __( 'Form', 'convertkit' ),
@@ -298,6 +338,21 @@ class ConvertKit_Plugin_Sidebar_Post_Settings extends ConvertKit_Plugin_Sidebar 
 				'legacy_values' => $restrict_content_legacy_forms,
 				'resource_type' => 'restrict_content',
 			),
+			'comments'         => array(
+				'label'       => __( 'Comments', 'convertkit' ),
+				'type'        => 'select',
+				'description' => array(
+					esc_html__( 'Displays a checkbox on the comment form. Commenters who check it are subscribed when their comment is approved.', 'convertkit' ),
+					sprintf(
+						'<code>%s</code>: %s <a href="%s" target="_blank">%s</a>',
+						esc_html__( 'Default', 'convertkit' ),
+						esc_html__( 'Uses the setting on the', 'convertkit' ),
+						esc_url( convertkit_get_settings_link( array( 'tab' => 'comments' ) ) ),
+						esc_html__( 'Comments settings page', 'convertkit' )
+					),
+				),
+				'values'      => $comments,
+			),
 		);
 
 	}
@@ -316,6 +371,7 @@ class ConvertKit_Plugin_Sidebar_Post_Settings extends ConvertKit_Plugin_Sidebar 
 			'landing_page'     => '0',
 			'tag'              => '0',
 			'restrict_content' => '0',
+			'comments'         => '-1',
 		);
 
 	}
