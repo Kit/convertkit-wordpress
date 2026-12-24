@@ -93,6 +93,53 @@ class PostCommentsSettingCest
 	}
 
 	/**
+	 * Test that the block editor's Kit sidebar displays Default for the Comments setting
+	 * on an existing Post whose Kit settings were saved before the Comments setting existed.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   EndToEndTester $I  Tester.
+	 */
+	public function testBlockEditorSidebarSettingDefaultForExistingPost(EndToEndTester $I)
+	{
+		// Create a Post with Kit settings that don't include the Comments setting.
+		$postID = $I->havePostInDatabase(
+			[
+				'post_type'      => 'post',
+				'post_status'    => 'publish',
+				'post_title'     => 'Kit: Comments: Existing Post',
+				'post_content'   => '<p>Post content.</p>',
+				'comment_status' => 'open',
+				'meta_input'     => [
+					'_wp_convertkit_post_meta' => [
+						'form'             => '-1',
+						'landing_page'     => '0',
+						'tag'              => '0',
+						'restrict_content' => '0',
+					],
+				],
+			]
+		);
+
+		// Edit the Post, confirming the Comments setting displays Default.
+		$I->amOnAdminPage('post.php?post=' . $postID . '&action=edit');
+		$I->openPluginSidebarSettings($I);
+		$field = '//div[contains(@class,"interface-complementary-area")]//label[text()="Comments"]/following::select[1]';
+		$I->waitForElementVisible($field);
+		$I->seeOptionIsSelected($field, 'Default');
+
+		// Change the Form setting, so the block editor sends the Kit settings when saving.
+		$I->selectOption('//div[contains(@class,"interface-complementary-area")]//label[text()="Form"]/following::select[1]', 'None');
+		$I->closePluginSidebarSettings($I);
+		$I->saveGutenbergPage($I);
+
+		// Confirm the Comments setting saved as Default.
+		$meta = $I->grabPostMetaFromDatabase($postID, '_wp_convertkit_post_meta', true);
+		$I->assertEquals('0', $meta['form']);
+		$I->assertEquals('-1', $meta['comments']);
+	}
+
+	/**
 	 * Test that the checkbox isn't displayed on a Post set to (Do not subscribe), when
 	 * Settings > Kit > Comments subscribes commenters.
 	 *
