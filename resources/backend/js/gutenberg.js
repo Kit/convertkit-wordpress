@@ -1000,7 +1000,11 @@ function convertKitGutenbergRegisterPluginSidebar(sidebar) {
 				);
 			}, []);
 			const { editPost: wpEditPost } = useDispatch('core/editor');
-			const settings = meta[sidebar.meta_key] || sidebar.default_values;
+			// Merge defaults, so keys missing from existing Posts' meta (e.g. new settings) use their default.
+			const settings = {
+				...sidebar.default_values,
+				...(meta[sidebar.meta_key] || {}),
+			};
 			const currentPostType = select('core/editor').getCurrentPostType();
 
 			// Seed each field's `values` into component state, so that when a
