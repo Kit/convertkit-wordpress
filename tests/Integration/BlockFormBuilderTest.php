@@ -250,6 +250,83 @@ class BlockFormBuilderTest extends WPTestCase
 	}
 
 	/**
+	 * Test that square brackets in the request URI are encoded in the redirect URL.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRedirectEncodesSquareBrackets()
+	{
+		$request_uri            = $_SERVER['REQUEST_URI'] ?? null;
+		$_SERVER['REQUEST_URI'] = $this->getShortcodeRequestURI();
+
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID']);
+
+		$_SERVER['REQUEST_URI'] = $request_uri;
+
+		$this->assertStringContainsString('convertkit_form_builder_subscribed=0', $this->redirect);
+		$this->assertStringNotContainsString('[', $this->redirect);
+		$this->assertStringNotContainsString(']', $this->redirect);
+	}
+
+	/**
+	 * Test that a shortcode in the request URI isn't run when the form's action URL is output
+	 * and the content is passed through do_shortcode().
+	 *
+	 * @since   3.5.9
+	 */
+	public function testShortcodeInRequestURINotRun()
+	{
+		$ran = false;
+		add_shortcode(
+			'kit_test_shortcode',
+			function () use ( &$ran ) {
+				$ran = true;
+				return '';
+			}
+		);
+
+		$request_uri            = $_SERVER['REQUEST_URI'] ?? null;
+		$_SERVER['REQUEST_URI'] = $this->getShortcodeRequestURI();
+
+		$html = $this->callBlockMethod(
+			'add_form_to_block_content',
+			[
+				'<div class="wp-block-convertkit-form-builder"><input type="email" name="convertkit[email]"></div>',
+				[
+					'form_id'     => 0,
+					'tag_id'      => (int) $_ENV['CONVERTKIT_API_TAG_ID'],
+					'sequence_id' => 0,
+				],
+				0,
+			]
+		);
+		do_shortcode($html);
+
+		$_SERVER['REQUEST_URI'] = $request_uri;
+		remove_shortcode('kit_test_shortcode');
+
+		// Confirm the square brackets are encoded in the form's action URL, and the shortcode didn't run.
+		$parser = new \ConvertKit_HTML_Parser( $html );
+		$action = $parser->xpath->query('//form')->item(0)->getAttribute('action');
+		$this->assertStringNotContainsString('[', $action);
+		$this->assertStringNotContainsString(']', $action);
+		$this->assertFalse($ran);
+	}
+
+	/**
+	 * Returns a request URI containing a shortcode, with a second // in the query string so
+	 * esc_url() doesn't encode its square brackets.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @return  string
+	 */
+	private function getShortcodeRequestURI()
+	{
+		return '/?p=1&x%5Bhttp%3A%2F%2Fexample.com%5D=1&foo%5B%5Bkit_test_shortcode%253D1%C2%A0a%253Db%5D=1&y%5D=1';
+	}
+
+	/**
 	 * Test that the subscribed message is only displayed on the submitted block after redirecting.
 	 *
 	 * @since   3.5.3
