@@ -60,6 +60,9 @@ class PostCommentsSettingCest
 		// Deactivate the Classic Editor, so later tests use the block editor.
 		$I->deactivateThirdPartyPlugin($I, 'classic-editor');
 
+		// Wait for deactivation to complete, so the logout below isn't interrupted by the form submission.
+		$I->waitForElementVisible('#message');
+
 		// Comment as a logged out visitor, and confirm they were subscribed to the Post's form.
 		$this->commentAndSeeSubscribedToForm($I, $this->grabPostID($I, 'Kit: Comments: Classic Editor'));
 	}
