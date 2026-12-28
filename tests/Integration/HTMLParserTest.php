@@ -166,6 +166,29 @@ class HTMLParserTest extends WPTestCase
 	}
 
 	/**
+	 * Test that attribute values with a prefixed name (e.g. xml:lang) are escaped, and output once,
+	 * so wptexturize doesn't output the next element's attribute text as attributes.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testPrefixedAttributeValuesEscaped()
+	{
+		$content  = '<p xml:lang="x&amp;{z&gt;}">A</p><a title="onfocus=alert(1) autofocus tabindex=0">B</a>';
+		$expected = '<p xml:lang="x&amp;{z&gt;}">A</p><a title="onfocus=alert(1) autofocus tabindex=0">B</a>';
+
+		$parser = new \ConvertKit_HTML_Parser( $content );
+		$this->assertEquals( $expected, $parser->get_body_html() );
+
+		// Confirm the DOMDocument's attribute values are unchanged, so the parser can be used again.
+		$this->assertEquals( '&{z>}', $parser->xpath->query('//p')->item(0)->getAttribute('xml:lang') );
+		$this->assertEquals( $expected, $parser->get_body_html() );
+
+		// Confirm no onfocus attribute is output when passed through wptexturize.
+		$result = new \ConvertKit_HTML_Parser( wptexturize( $parser->get_body_html() ) );
+		$this->assertEquals( 0, $result->xpath->query('//*[@onfocus]')->length );
+	}
+
+	/**
 	 * Test that update_tags() calls the callback for every tag, and escapes every attribute value,
 	 * using the HTML API.
 	 *

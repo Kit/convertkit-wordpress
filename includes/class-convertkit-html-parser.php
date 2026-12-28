@@ -125,12 +125,21 @@ class ConvertKit_HTML_Parser {
 			}
 
 			$element              = $attribute->ownerElement; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-			$attributes[ $index ] = array( $element, $attribute->nodeName, $attribute->value ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$attributes[ $index ] = array( $element, $attribute );
 
 			$placeholders[ '"' . $prefix . $index . '"' ] = '"' . htmlspecialchars( $attribute->value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' ) . '"';
 
+			// Remove the attribute first, as setAttribute() adds a second attribute for prefixed names (e.g. xml:lang).
 			// Use setAttribute(), as setting the DOMAttr's value would parse entities.
+			$element->removeAttributeNode( $attribute );
 			$element->setAttribute( $attribute->nodeName, $prefix . $index ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+		}
+
+		// Remove any attribute that doesn't have a placeholder, so no unescaped attribute value is output.
+		foreach ( $this->xpath->query( '//body//@*' ) as $attribute ) {
+			if ( $attribute instanceof DOMAttr && strpos( $attribute->value, $prefix ) !== 0 ) {
+				$attribute->ownerElement->removeAttributeNode( $attribute ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			}
 		}
 
 		$html = '';
@@ -138,9 +147,10 @@ class ConvertKit_HTML_Parser {
 			$html .= $this->html->saveHTML( $child );
 		}
 
-		// Restore the attribute values, in case the DOMDocument is used again.
+		// Restore the original attributes, in case the DOMDocument is used again.
 		foreach ( $attributes as $attribute ) {
-			$attribute[0]->setAttribute( $attribute[1], $attribute[2] );
+			$attribute[0]->removeAttribute( $attribute[1]->nodeName ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$attribute[0]->setAttributeNode( $attribute[1] );
 		}
 
 		// Replace the placeholders with the escaped attribute values.
