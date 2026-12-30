@@ -1752,6 +1752,12 @@ class ConvertKit_Output_Restrict_Content {
 			return $content;
 		}
 
+		// Bail if this is a feed's own Post, as maybe_restrict_content_preview() restricts it. Restricting it here as well
+		// removes the Read More tag, so the preview would then be built from the full content.
+		if ( is_feed() && isset( $GLOBALS['wp_query']->post ) && get_the_ID() === $GLOBALS['wp_query']->post->ID ) {
+			return $content;
+		}
+
 		// Restrict content in archives, such as the blog, categories and search results.
 		// Feeds are handled by maybe_restrict_content_preview().
 		if ( ! is_singular() && ! is_feed() ) {
