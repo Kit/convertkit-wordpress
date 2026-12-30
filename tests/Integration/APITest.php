@@ -253,6 +253,97 @@ class APITest extends WPTestCase
 	}
 
 	/**
+	 * Test that credentials aren't deleted when a Forms resource refresh fails with a 401 using the access
+	 * token the resource was initialized with, and another request refreshed the tokens in between.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCredentialsNotDeletedWhenFormsRefreshUsesPreviousAccessToken()
+	{
+		$this->assertResourceRefreshKeepsNewTokens( \ConvertKit_Resource_Forms::class );
+	}
+
+	/**
+	 * Test that credentials aren't deleted when an Account resource refresh fails with a 401 using the access
+	 * token the resource was initialized with, and another request refreshed the tokens in between.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCredentialsNotDeletedWhenAccountRefreshUsesPreviousAccessToken()
+	{
+		$this->assertResourceRefreshKeepsNewTokens( \ConvertKit_Resource_Account::class );
+	}
+
+	/**
+	 * Initializes the given resource with the previous tokens, saves new tokens as another request would,
+	 * then refreshes the resource with a 401 response, asserting the new tokens are kept.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   string $resource_class     Resource class name.
+	 */
+	private function assertResourceRefreshKeepsNewTokens( $resource_class )
+	{
+		// Initialize the resource with the previous tokens.
+		$this->saveTokens( 'oldAccessToken' );
+		$resource = new $resource_class();
+
+		// Save the new tokens, as another request would, so they're read if the resource reads the settings again.
+		$settings = new \ConvertKit_Settings();
+		$settings->save(
+			[
+				'access_token' => 'newAccessToken',
+			]
+		);
+
+		// Refresh the resource, which fails with a 401 using the previous access token.
+		add_filter( 'pre_http_request', array( $this, 'mockAccessTokenInvalidResponse' ), 10, 3 );
+		$result = $resource->refresh();
+		remove_filter( 'pre_http_request', array( $this, 'mockAccessTokenInvalidResponse' ) );
+		$this->assertInstanceOf( 'WP_Error', $result );
+
+		// Confirm the new tokens remain.
+		$settings = new \ConvertKit_Settings();
+		$this->assertEquals( 'newAccessToken', $settings->get_access_token() );
+		$this->assertEquals( 'newRefreshToken', $settings->get_refresh_token() );
+	}
+
+	/**
+	 * Mocks an API response as if the access token used is invalid.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   mixed  $response       HTTP Response.
+	 * @param   array  $parsed_args    Request arguments.
+	 * @param   string $url            Request URL.
+	 * @return  mixed
+	 */
+	public function mockAccessTokenInvalidResponse( $response, $parsed_args, $url )
+	{
+		// Only mock requests made to the Kit API.
+		if ( strpos( $url, 'https://api.kit.com/v4/' ) === false ) {
+			return $response;
+		}
+
+		return array(
+			'headers'       => array(),
+			'body'          => wp_json_encode(
+				array(
+					'errors' => array(
+						'The access token is invalid',
+					),
+				)
+			),
+			'response'      => array(
+				'code'    => 401,
+				'message' => 'The access token is invalid',
+			),
+			'cookies'       => array(),
+			'http_response' => null,
+		);
+	}
+
+	/**
 	 * Returns the error the API returns when an invalid access token is used.
 	 *
 	 * @since   3.5.9
