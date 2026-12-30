@@ -88,7 +88,7 @@ class PostCommentsSettingCest
 
 		// Confirm the setting saved.
 		$postID = $this->grabPostID($I, 'Kit: Comments: Block Editor');
-		$meta   = $I->grabPostMetaFromDatabase($postID, '_wp_convertkit_post_meta', true);
+		$meta   = $this->grabKitPostMeta($I, $postID);
 		$I->assertEquals('form:' . $_ENV['CONVERTKIT_API_FORM_SINGLE_OPTIN_ID'], $meta['comments']);
 
 		// Comment as a logged out visitor, and confirm they were subscribed to the Post's form.
@@ -137,7 +137,7 @@ class PostCommentsSettingCest
 		$I->saveGutenbergPage($I);
 
 		// Confirm the Comments setting saved as Default.
-		$meta = $I->grabPostMetaFromDatabase($postID, '_wp_convertkit_post_meta', true);
+		$meta = $this->grabKitPostMeta($I, $postID);
 		$I->assertEquals('0', $meta['form']);
 		$I->assertEquals('-1', $meta['comments']);
 	}
@@ -237,6 +237,30 @@ class PostCommentsSettingCest
 					],
 				],
 			]
+		);
+	}
+
+	/**
+	 * Returns the Post's Kit settings.
+	 * grabPostMetaFromDatabase() isn't used, as it fails on arrays with string keys.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   EndToEndTester $I       Tester.
+	 * @param   int            $postID  Post ID.
+	 * @return  array
+	 */
+	private function grabKitPostMeta(EndToEndTester $I, $postID)
+	{
+		return unserialize(
+			$I->grabFromDatabase(
+				$I->grabPrefixedTableNameFor('postmeta'),
+				'meta_value',
+				[
+					'post_id'  => $postID,
+					'meta_key' => '_wp_convertkit_post_meta',
+				]
+			)
 		);
 	}
 
