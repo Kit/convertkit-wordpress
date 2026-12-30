@@ -292,11 +292,7 @@ class BlockFormBuilderTest extends WPTestCase
 			'add_form_to_block_content',
 			[
 				'<div class="wp-block-convertkit-form-builder"><input type="email" name="convertkit[email]"></div>',
-				[
-					'form_id'     => 0,
-					'tag_id'      => (int) $_ENV['CONVERTKIT_API_TAG_ID'],
-					'sequence_id' => 0,
-				],
+				$this->getFormAtts(),
 				0,
 			]
 		);
@@ -323,9 +319,10 @@ class BlockFormBuilderTest extends WPTestCase
 	{
 		$request_uri = $_SERVER['REQUEST_URI'] ?? null;
 
-		foreach ( [ '//evil.example/', '/$/evil.example/', '/%0a/evil.example/', '/\\/evil.example/', "/'/evil.example/" ] as $uri ) {
+		// Use a different email address for each submission, so the per email rate limit isn't reached.
+		foreach ( [ '//evil.example/', '/$/evil.example/', '/%0a/evil.example/', '/\\/evil.example/', "/'/evil.example/" ] as $index => $uri ) {
 			$_SERVER['REQUEST_URI'] = $uri;
-			$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID']);
+			$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], changes: [ 'email' => 'kit' . $index . '@example.com' ]);
 
 			// Confirm the redirect is relative, or for the site's host.
 			$host = wp_parse_url( $this->redirect, PHP_URL_HOST );
@@ -335,7 +332,7 @@ class BlockFormBuilderTest extends WPTestCase
 
 		// Confirm a normal request URI's path and query arguments are kept.
 		$_SERVER['REQUEST_URI'] = '/join/?utm_source=x';
-		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID']);
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID'], changes: [ 'email' => 'kit-join@example.com' ]);
 
 		$_SERVER['REQUEST_URI'] = $request_uri;
 
@@ -356,11 +353,7 @@ class BlockFormBuilderTest extends WPTestCase
 			'add_form_to_block_content',
 			[
 				'<div class="wp-block-convertkit-form-builder"><input type="email" name="convertkit[email]"></div>',
-				[
-					'form_id'     => 0,
-					'tag_id'      => (int) $_ENV['CONVERTKIT_API_TAG_ID'],
-					'sequence_id' => 0,
-				],
+				$this->getFormAtts(),
 				0,
 			]
 		);
@@ -369,6 +362,23 @@ class BlockFormBuilderTest extends WPTestCase
 
 		$parser = new \ConvertKit_HTML_Parser( $html );
 		$this->assertEquals( '/evil.example/', $parser->xpath->query('//form')->item(0)->getAttribute('action') );
+	}
+
+	/**
+	 * Returns the block's default attributes, subscribing to a Tag.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @return  array
+	 */
+	private function getFormAtts()
+	{
+		return array_merge(
+			$this->block->get_default_values(),
+			[
+				'tag_id' => (int) $_ENV['CONVERTKIT_API_TAG_ID'],
+			]
+		);
 	}
 
 	/**
