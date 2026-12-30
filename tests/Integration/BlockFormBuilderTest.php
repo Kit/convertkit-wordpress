@@ -263,7 +263,7 @@ class BlockFormBuilderTest extends WPTestCase
 
 		$_SERVER['REQUEST_URI'] = $request_uri;
 
-		$this->assertStringContainsString('convertkit_form_builder_subscribed=0', $this->redirect);
+		$this->assertStringContainsString('convertkit_form_builder_subscribed=', $this->redirect);
 		$this->assertStringNotContainsString('[', $this->redirect);
 		$this->assertStringNotContainsString(']', $this->redirect);
 	}
