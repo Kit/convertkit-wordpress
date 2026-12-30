@@ -29,6 +29,15 @@ class ConvertKit_Resource_Forms extends ConvertKit_Resource_V4 {
 	public $type = 'forms';
 
 	/**
+	 * Holds the access token the API was initialized with.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @var     string
+	 */
+	private $access_token = '';
+
+	/**
 	 * Constructor.
 	 *
 	 * @since   1.9.8.4
@@ -40,10 +49,11 @@ class ConvertKit_Resource_Forms extends ConvertKit_Resource_V4 {
 		// Initialize the API if the Access Token has been defined in the Plugin Settings.
 		$settings = new ConvertKit_Settings();
 		if ( $settings->has_access_and_refresh_token() ) {
-			$this->api = new ConvertKit_API_V4(
+			$this->access_token = $settings->get_access_token();
+			$this->api          = new ConvertKit_API_V4(
 				CONVERTKIT_OAUTH_CLIENT_ID,
 				CONVERTKIT_OAUTH_CLIENT_REDIRECT_URI,
-				$settings->get_access_token(),
+				$this->access_token,
 				$settings->get_refresh_token(),
 				$settings->debug_enabled(),
 				$context
@@ -74,7 +84,8 @@ class ConvertKit_Resource_Forms extends ConvertKit_Resource_V4 {
 		// If an error occurred, maybe delete credentials from the Plugin's settings
 		// if the error is a 401 unauthorized.
 		if ( is_wp_error( $result ) ) {
-			convertkit_maybe_delete_credentials( $result, CONVERTKIT_OAUTH_CLIENT_ID );
+			// Pass the access token the API used, so credentials are only deleted if it's still the stored token.
+			convertkit_maybe_delete_credentials( $result, CONVERTKIT_OAUTH_CLIENT_ID, $this->access_token );
 		}
 
 		return $result;

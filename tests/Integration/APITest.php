@@ -137,6 +137,225 @@ class APITest extends WPTestCase
 	}
 
 	/**
+	 * Test that credentials aren't deleted when a request using the previous access token fails
+	 * with a 401, as another request has already refreshed the tokens.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCredentialsNotDeletedWhenPreviousAccessTokenInvalid()
+	{
+		$settings = $this->saveTokens('newAccessToken');
+
+		convertkit_maybe_delete_credentials( $this->getInvalidAccessTokenError(), CONVERTKIT_OAUTH_CLIENT_ID, 'oldAccessToken' );
+
+		// Confirm the tokens remain, and no notice was added.
+		$this->assertEquals( 'newAccessToken', $settings->get_access_token() );
+		$this->assertEquals( 'newRefreshToken', $settings->get_refresh_token() );
+		$this->assertNotContains( 'authorization_failed', (array) WP_ConvertKit()->get_class( 'admin_notices' )->get() );
+	}
+
+	/**
+	 * Test that credentials aren't deleted when a request using the previous access token fails
+	 * with a 401, and that request's options cache still holds the previous access token.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCredentialsNotDeletedWhenPreviousAccessTokenInvalidAndOptionsCached()
+	{
+		global $wpdb;
+
+		// Save the previous tokens, priming the options cache with them.
+		$settings = $this->saveTokens('oldAccessToken');
+		$this->assertEquals( 'oldAccessToken', $settings->get_access_token() );
+
+		// Save the new tokens directly in the database, as another request would, leaving the options cache stale.
+		$wpdb->update(
+			$wpdb->options,
+			[
+				'option_value' => maybe_serialize(
+					array_merge(
+						get_option( \ConvertKit_Settings::SETTINGS_NAME ),
+						[
+							'access_token'  => 'newAccessToken',
+							'refresh_token' => 'newRefreshToken',
+						]
+					)
+				),
+			],
+			[ 'option_name' => \ConvertKit_Settings::SETTINGS_NAME ]
+		);
+		$this->assertEquals( 'oldAccessToken', $settings->get_access_token() );
+
+		convertkit_maybe_delete_credentials( $this->getInvalidAccessTokenError(), CONVERTKIT_OAUTH_CLIENT_ID, 'oldAccessToken' );
+
+		// Confirm the new tokens remain in the database.
+		$stored = maybe_unserialize( $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", \ConvertKit_Settings::SETTINGS_NAME ) ) );
+		$this->assertEquals( 'newAccessToken', $stored['access_token'] );
+		$this->assertEquals( 'newRefreshToken', $stored['refresh_token'] );
+	}
+
+	/**
+	 * Test that credentials are deleted, and the authorization failed notice added, when a request
+	 * using the stored access token fails with a 401.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCredentialsDeletedWhenCurrentAccessTokenInvalid()
+	{
+		$settings = $this->saveTokens('newAccessToken');
+
+		convertkit_maybe_delete_credentials( $this->getInvalidAccessTokenError(), CONVERTKIT_OAUTH_CLIENT_ID, 'newAccessToken' );
+
+		// Confirm the tokens were deleted, and the notice added.
+		$this->assertEmpty( $settings->get_access_token() );
+		$this->assertEmpty( $settings->get_refresh_token() );
+		$this->assertEmpty( $settings->get_token_expiry() );
+		$this->assertContains( 'authorization_failed', (array) WP_ConvertKit()->get_class( 'admin_notices' )->get() );
+	}
+
+	/**
+	 * Test that credentials are deleted when a 401 occurs and the access token used isn't known,
+	 * as before the access token was passed.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCredentialsDeletedWhenAccessTokenNotSpecified()
+	{
+		$settings = $this->saveTokens('newAccessToken');
+
+		convertkit_maybe_delete_credentials( $this->getInvalidAccessTokenError(), CONVERTKIT_OAUTH_CLIENT_ID );
+
+		$this->assertEmpty( $settings->get_access_token() );
+	}
+
+	/**
+	 * Saves the given access token, with a refresh token and expiry, in the Plugin's settings.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   string $accessToken    Access Token.
+	 * @return  \ConvertKit_Settings
+	 */
+	private function saveTokens($accessToken)
+	{
+		delete_option( 'convertkit-admin-notices' );
+
+		$settings = new \ConvertKit_Settings();
+		$settings->save(
+			[
+				'access_token'  => $accessToken,
+				'refresh_token' => 'newRefreshToken',
+				'token_expires' => time() + 10000,
+			]
+		);
+
+		return $settings;
+	}
+
+	/**
+	 * Test that credentials aren't deleted when a Forms resource refresh fails with a 401 using the access
+	 * token the resource was initialized with, and another request refreshed the tokens in between.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCredentialsNotDeletedWhenFormsRefreshUsesPreviousAccessToken()
+	{
+		$this->assertResourceRefreshKeepsNewTokens( \ConvertKit_Resource_Forms::class );
+	}
+
+	/**
+	 * Test that credentials aren't deleted when an Account resource refresh fails with a 401 using the access
+	 * token the resource was initialized with, and another request refreshed the tokens in between.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testCredentialsNotDeletedWhenAccountRefreshUsesPreviousAccessToken()
+	{
+		$this->assertResourceRefreshKeepsNewTokens( \ConvertKit_Resource_Account::class );
+	}
+
+	/**
+	 * Initializes the given resource with the previous tokens, saves new tokens as another request would,
+	 * then refreshes the resource with a 401 response, asserting the new tokens are kept.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   string $resource_class     Resource class name.
+	 */
+	private function assertResourceRefreshKeepsNewTokens( $resource_class )
+	{
+		// Initialize the resource with the previous tokens.
+		$this->saveTokens( 'oldAccessToken' );
+		$resource = new $resource_class();
+
+		// Save the new tokens, as another request would, so they're read if the resource reads the settings again.
+		$settings = new \ConvertKit_Settings();
+		$settings->save(
+			[
+				'access_token' => 'newAccessToken',
+			]
+		);
+
+		// Refresh the resource, which fails with a 401 using the previous access token.
+		add_filter( 'pre_http_request', array( $this, 'mockAccessTokenInvalidResponse' ), 10, 3 );
+		$result = $resource->refresh();
+		remove_filter( 'pre_http_request', array( $this, 'mockAccessTokenInvalidResponse' ) );
+		$this->assertInstanceOf( 'WP_Error', $result );
+
+		// Confirm the new tokens remain.
+		$settings = new \ConvertKit_Settings();
+		$this->assertEquals( 'newAccessToken', $settings->get_access_token() );
+		$this->assertEquals( 'newRefreshToken', $settings->get_refresh_token() );
+	}
+
+	/**
+	 * Mocks an API response as if the access token used is invalid.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   mixed  $response       HTTP Response.
+	 * @param   array  $parsed_args    Request arguments.
+	 * @param   string $url            Request URL.
+	 * @return  mixed
+	 */
+	public function mockAccessTokenInvalidResponse( $response, $parsed_args, $url )
+	{
+		// Only mock requests made to the Kit API.
+		if ( strpos( $url, 'https://api.kit.com/v4/' ) === false ) {
+			return $response;
+		}
+
+		return array(
+			'headers'       => array(),
+			'body'          => wp_json_encode(
+				array(
+					'errors' => array(
+						'The access token is invalid',
+					),
+				)
+			),
+			'response'      => array(
+				'code'    => 401,
+				'message' => 'The access token is invalid',
+			),
+			'cookies'       => array(),
+			'http_response' => null,
+		);
+	}
+
+	/**
+	 * Returns the error the API returns when an invalid access token is used.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @return  \WP_Error
+	 */
+	private function getInvalidAccessTokenError()
+	{
+		return new \WP_Error( 'convertkit_api_error', 'The access token is invalid', 401 );
+	}
+
+	/**
 	 * Test that a WordPress Cron event is created when an access token is obtained.
 	 *
 	 * @since   2.8.3
