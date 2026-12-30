@@ -1017,6 +1017,57 @@ class ConvertKit_Output_Restrict_Content {
 
 		add_filter( 'rest_prepare_attachment', array( $this, 'maybe_restrict_rest_attachment' ), 10, 2 );
 
+		// Restrict other Posts output within a Post's content e.g. by a Query Loop block.
+		add_filter( 'render_block_core/post-content', array( $this, 'maybe_restrict_rest_post_block' ), 10, 3 );
+		add_filter( 'render_block_core/post-excerpt', array( $this, 'maybe_restrict_rest_post_block' ), 10, 3 );
+
+	}
+
+	/**
+	 * Replaces the output of a Post Content or Post Excerpt block for another Post e.g. within a Query Loop block,
+	 * with the content preview, if the Post is restricted and the visitor cannot view it.
+	 *
+	 * Used in REST API requests, as the `wp` action, which registers the_content filter, doesn't run in them.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   string   $block_content  Block output.
+	 * @param   array    $block          Block.
+	 * @param   WP_Block $instance       Block instance.
+	 * @return  string
+	 */
+	public function maybe_restrict_rest_post_block( $block_content, $block, $instance ) {
+
+		// Bail if the_content filter is registered e.g. on the frontend, as it restricts the Post's content.
+		if ( has_filter( 'the_content', array( $this, 'maybe_restrict_content' ) ) ) {
+			return $block_content;
+		}
+
+		// Bail if the block isn't for a Post.
+		$post = isset( $instance->context['postId'] ) ? get_post( absint( $instance->context['postId'] ) ) : null;
+		if ( ! $post ) {
+			return $block_content;
+		}
+
+		// Bail if the user can edit the Post, or the visitor can view it.
+		if ( current_user_can( 'edit_post', $post->ID ) || $this->can_view_post( $post->ID ) ) {
+			return $block_content;
+		}
+
+		// Bail if the Post Excerpt block is outputting a manually defined excerpt, which isn't restricted.
+		if ( 'core/post-excerpt' === $block['blockName'] && has_excerpt( $post ) ) {
+			return $block_content;
+		}
+
+		$content_preview = $this->get_post_content_preview( $post );
+
+		// Output an excerpt built from the content preview for the Post Excerpt block.
+		if ( 'core/post-excerpt' === $block['blockName'] ) {
+			return wpautop( $this->get_excerpt_from_content_preview( $content_preview ) );
+		}
+
+		return $content_preview;
+
 	}
 
 	/**
@@ -1758,9 +1809,9 @@ class ConvertKit_Output_Restrict_Content {
 			return $content;
 		}
 
-		// Restrict content in archives, such as the blog, categories and search results.
-		// Feeds are handled by maybe_restrict_content_preview().
-		if ( ! is_singular() && ! is_feed() ) {
+		// Restrict content in archives, such as the blog, categories and search results, and other Posts output
+		// within a feed's Post e.g. by a Query Loop block. The feed's own Post is handled by maybe_restrict_content_preview().
+		if ( ! is_singular() || is_feed() ) {
 			return $this->maybe_restrict_archive_content( $content );
 		}
 

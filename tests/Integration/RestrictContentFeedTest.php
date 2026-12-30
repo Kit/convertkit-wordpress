@@ -153,6 +153,30 @@ class RestrictContentFeedTest extends WPTestCase
 	}
 
 	/**
+	 * Test that a feed returns the content preview of a restricted Post output by a Query Loop's
+	 * Post Content block within another Post.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testFeedQueryLoopPostContentRestricted()
+	{
+		$block = '<!-- wp:post-content /-->';
+
+		// Create the restricted Post an hour earlier than the public Post containing the Query Loop, so the public Post is the feed's first Post.
+		$this->createRestrictedPost( '<p>Member-only content.</p>', 'Excerpt content.', gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) );
+		$post_id = static::factory()->post->create(
+			[
+				'post_content' => '<!-- wp:query {"queryId":1,"query":{"perPage":10,"pages":0,"offset":0,"postType":"post","order":"desc","orderBy":"date","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template -->' . $block . '<!-- /wp:post-template --></div><!-- /wp:query -->',
+			]
+		);
+
+		$feed = $this->getFeedContentAndExcerpt( $post_id );
+
+		$this->assertStringContainsString( 'Excerpt content.', $feed['content'] );
+		$this->assertStringNotContainsString( 'Member-only content.', $feed['content'] );
+	}
+
+	/**
 	 * Test that a feed returns the full content for a Post that is not restricted by Member Content.
 	 *
 	 * @since   3.4.8
@@ -221,14 +245,16 @@ class RestrictContentFeedTest extends WPTestCase
 	 *
 	 * @param   string $post_content   Post content.
 	 * @param   string $post_excerpt   Post excerpt.
+	 * @param   string $post_date      Post date (defaults to now).
 	 * @return  int
 	 */
-	private function createRestrictedPost( $post_content, $post_excerpt = '' )
+	private function createRestrictedPost( $post_content, $post_excerpt = '', $post_date = '' )
 	{
 		return static::factory()->post->create(
 			[
 				'post_content' => $post_content,
 				'post_excerpt' => $post_excerpt,
+				'post_date'    => $post_date,
 				'meta_input'   => [
 					'_wp_convertkit_post_meta' => [
 						'form'             => '0',
