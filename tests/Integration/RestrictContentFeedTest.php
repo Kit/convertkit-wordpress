@@ -125,6 +125,34 @@ class RestrictContentFeedTest extends WPTestCase
 	}
 
 	/**
+	 * Test that a restricted Post's own feed returns the teaser, and none of the content after the
+	 * Read More tag, when the teaser is shorter than the excerpt length.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testSingularFeedContentRestricted()
+	{
+		$post_id = $this->createRestrictedPost( '<p>Teaser content.</p><!--more--><p>' . $this->getMemberOnlyWords() . '</p>' );
+
+		$this->assertSingularFeedContentRestricted( $post_id );
+	}
+
+	/**
+	 * Test that a restricted Post's own feed returns the teaser, and none of the content after the
+	 * Read More block, when the teaser is shorter than the excerpt length.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testSingularFeedContentRestrictedWithReadMoreBlock()
+	{
+		$post_id = $this->createRestrictedPost(
+			'<!-- wp:paragraph --><p>Teaser content.</p><!-- /wp:paragraph --><!-- wp:more --><!--more--><!-- /wp:more --><!-- wp:paragraph --><p>' . $this->getMemberOnlyWords() . '</p><!-- /wp:paragraph -->'
+		);
+
+		$this->assertSingularFeedContentRestricted( $post_id );
+	}
+
+	/**
 	 * Test that a feed returns the full content for a Post that is not restricted by Member Content.
 	 *
 	 * @since   3.4.8
@@ -237,6 +265,45 @@ class RestrictContentFeedTest extends WPTestCase
 			'content' => get_the_content_feed( 'rss2' ),
 			'excerpt' => apply_filters( 'the_excerpt_rss', get_the_excerpt() ),
 		];
+	}
+
+	/**
+	 * Asserts that the given Post's own feed returns the teaser, and none of the member-only words,
+	 * in its content and excerpt.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   int $post_id    Post ID.
+	 */
+	private function assertSingularFeedContentRestricted( $post_id )
+	{
+		// Load the Post's feed without comments, so the feed outputs the Post.
+		$this->go_to( add_query_arg( 'withoutcomments', 1, get_post_comments_feed_link( $post_id ) ) );
+		$this->assertTrue( is_feed() );
+		$this->assertTrue( is_singular() );
+
+		// Setup the Post, as the feed's loop would.
+		the_post();
+
+		$content = get_the_content_feed( 'rss2' );
+		$excerpt = apply_filters( 'the_excerpt_rss', get_the_excerpt() );
+
+		$this->assertStringContainsString( 'Teaser content.', $content );
+		$this->assertStringNotContainsString( 'Memberword', $content );
+		$this->assertStringContainsString( 'Teaser content.', $excerpt );
+		$this->assertStringNotContainsString( 'Memberword', $excerpt );
+	}
+
+	/**
+	 * Returns 100 member-only words, so an excerpt built from the full content would include them.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @return  string
+	 */
+	private function getMemberOnlyWords()
+	{
+		return implode( ' ', array_map( fn( $i ) => 'Memberword' . $i, range( 1, 100 ) ) );
 	}
 
 	/**
