@@ -24,6 +24,7 @@ modules:
         # If you created a new file in tests/Support/Helper, add its namespace and class below,
         - \Tests\Support\Helper\KitAPI
         - \Tests\Support\Helper\KitBroadcasts
+        - \Tests\Support\Helper\KitComments
         - \Tests\Support\Helper\KitForms
         - \Tests\Support\Helper\KitPlugin
         - \Tests\Support\Helper\KitProducts
