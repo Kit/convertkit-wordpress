@@ -719,6 +719,131 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 	}
 
 	/**
+	 * Test that the WordPress REST API returns the content preview of a restricted Post output by a
+	 * Query Loop's Post Content block within a public Page, when requested by a visitor.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRESTAPIQueryLoopPostContentRestricted()
+	{
+		$this->createRestrictedPost( 'post', '<p>Member-only content.</p>', 'Excerpt content.' );
+		$page_id = static::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_content' => $this->getQueryLoopContent( '<!-- wp:post-content /-->' ),
+			]
+		);
+
+		$data = $this->getRESTAPIPost( '/wp/v2/pages/' . $page_id );
+
+		$this->assertStringContainsString( 'Excerpt content.', $data['content']['rendered'] );
+		$this->assertStringNotContainsString( 'Member-only content.', $data['content']['rendered'] );
+	}
+
+	/**
+	 * Test that the WordPress REST API returns the content preview of a restricted Post output by a
+	 * Query Loop's Post Content block within a Contributor's own draft, when requested by the Contributor.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRESTAPIQueryLoopPostContentRestrictedForContributorDraft()
+	{
+		$this->createRestrictedPost( 'post', '<p>Member-only content.</p>', 'Excerpt content.' );
+
+		$contributor_id = static::factory()->user->create( [ 'role' => 'contributor' ] );
+		$draft_id       = static::factory()->post->create(
+			[
+				'post_status'  => 'draft',
+				'post_author'  => $contributor_id,
+				'post_content' => $this->getQueryLoopContent( '<!-- wp:post-content /-->' ),
+			]
+		);
+
+		wp_set_current_user( $contributor_id );
+		$data = $this->getRESTAPIPost( '/wp/v2/posts/' . $draft_id, [ 'context' => 'edit' ] );
+
+		$this->assertStringNotContainsString( 'Member-only content.', $data['content']['rendered'] );
+	}
+
+	/**
+	 * Test that the WordPress REST API doesn't return more of a restricted Post than the content preview,
+	 * when output by a Query Loop's Post Excerpt block with an excerpt length longer than the preview.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRESTAPIQueryLoopPostExcerptRestricted()
+	{
+		$this->createRestrictedPost( 'post', '<p>' . implode( ' ', array_map( fn( $i ) => 'Memberword' . $i, range( 1, 100 ) ) ) . '</p>' );
+		$page_id = static::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_content' => $this->getQueryLoopContent( '<!-- wp:post-excerpt {"excerptLength":100} /-->' ),
+			]
+		);
+
+		$data = $this->getRESTAPIPost( '/wp/v2/pages/' . $page_id );
+
+		$this->assertStringContainsString( 'Memberword1 ', $data['content']['rendered'] );
+		$this->assertStringNotContainsString( 'Memberword56', $data['content']['rendered'] );
+	}
+
+	/**
+	 * Test that the WordPress REST API returns the full content of a restricted Post output by a
+	 * Query Loop's Post Content block, when requested by a user who can edit the Post.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRESTAPIQueryLoopPostContentNotRestrictedForEditor()
+	{
+		$this->createRestrictedPost( 'post', '<p>Member-only content.</p>', 'Excerpt content.' );
+		$page_id = static::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_content' => $this->getQueryLoopContent( '<!-- wp:post-content /-->' ),
+			]
+		);
+
+		wp_set_current_user( static::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$data = $this->getRESTAPIPost( '/wp/v2/pages/' . $page_id );
+
+		$this->assertStringContainsString( 'Member-only content.', $data['content']['rendered'] );
+	}
+
+	/**
+	 * Test that the WordPress REST API returns the full content of an unrestricted Post output by a
+	 * Query Loop's Post Content block.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRESTAPIQueryLoopPostContentNotRestricted()
+	{
+		static::factory()->post->create( [ 'post_content' => '<p>Public content.</p>' ] );
+		$page_id = static::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_content' => $this->getQueryLoopContent( '<!-- wp:post-content /-->' ),
+			]
+		);
+
+		$data = $this->getRESTAPIPost( '/wp/v2/pages/' . $page_id );
+
+		$this->assertStringContainsString( 'Public content.', $data['content']['rendered'] );
+	}
+
+	/**
+	 * Returns a Query Loop block, outputting the given block for each Post.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   string $block  Block.
+	 * @return  string
+	 */
+	private function getQueryLoopContent( $block )
+	{
+		return '<!-- wp:query {"queryId":1,"query":{"perPage":10,"pages":0,"offset":0,"postType":"post","order":"desc","orderBy":"date","inherit":false}} --><div class="wp-block-query"><!-- wp:post-template -->' . $block . '<!-- /wp:post-template --></div><!-- /wp:query -->';
+	}
+
+	/**
 	 * Creates a Post restricted to a Kit Product.
 	 *
 	 * @since   3.4.8
