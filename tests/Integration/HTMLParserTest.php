@@ -179,8 +179,12 @@ class HTMLParserTest extends WPTestCase
 		$parser = new \ConvertKit_HTML_Parser( $content );
 		$this->assertEquals( $expected, $parser->get_body_html() );
 
-		// Confirm the DOMDocument's attribute values are unchanged, so the parser can be used again.
-		$this->assertEquals( '&{z>}', $parser->xpath->query('//p')->item(0)->getAttribute('xml:lang') );
+		// Confirm the DOMDocument has one xml:lang attribute with its value unchanged, so the parser can be used again.
+		// getAttribute('xml:lang') isn't used, as some PHP versions resolve the xml prefix to a namespace.
+		$attributes = $parser->xpath->query('//p/@*');
+		$this->assertEquals( 1, $attributes->length );
+		$this->assertEquals( 'xml:lang', $attributes->item(0)->nodeName );
+		$this->assertEquals( '&{z>}', $attributes->item(0)->value );
 		$this->assertEquals( $expected, $parser->get_body_html() );
 
 		// Confirm no onfocus attribute is output when passed through wptexturize.
