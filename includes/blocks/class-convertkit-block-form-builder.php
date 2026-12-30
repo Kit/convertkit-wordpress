@@ -379,6 +379,10 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 		} else {
 			// Redirect to the page the form was displayed on, to show a success message.
 			$redirect = $this->encode_square_brackets( add_query_arg( $this->subscribed_query_arg, $this->submitted_block_index, $this->get_current_url( absint( $form_data['post_id'] ) ) ) );
+
+			// Fall back to the Post if the URL is for another host e.g. a request URI starting with /$/, which wp_redirect() changes to //.
+			$fallback = get_permalink( absint( $form_data['post_id'] ) );
+			$redirect = wp_validate_redirect( $redirect, $fallback ? $fallback : home_url( '/' ) );
 		}
 
 		// Redirect.
@@ -1068,6 +1072,9 @@ class ConvertKit_Block_Form_Builder extends ConvertKit_Block {
 
 		// Remove the subscriber ID, which is only used when visiting a link from a Kit email, and the subscribed parameter.
 		$url = remove_query_arg( array( 'ck_subscriber_id', $this->subscribed_query_arg ), esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) );
+
+		// Use a single leading slash, so a request URI starting with // isn't treated as another host.
+		$url = '/' . ltrim( $url, '/' );
 
 		// Encode square brackets, so a shortcode in the request URI isn't run when the form is output in the content.
 		return $this->encode_square_brackets( $url );

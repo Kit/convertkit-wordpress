@@ -314,6 +314,64 @@ class BlockFormBuilderTest extends WPTestCase
 	}
 
 	/**
+	 * Test that the redirect after subscribing stays on the site when the request URI would make
+	 * it a URL for another host, and keeps the path and query arguments of a normal request URI.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRedirectStaysOnSite()
+	{
+		$request_uri = $_SERVER['REQUEST_URI'] ?? null;
+
+		foreach ( [ '//evil.example/', '/$/evil.example/', '/%0a/evil.example/', '/\\/evil.example/', "/'/evil.example/" ] as $uri ) {
+			$_SERVER['REQUEST_URI'] = $uri;
+			$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID']);
+
+			// Confirm the redirect is relative, or for the site's host.
+			$host = wp_parse_url( $this->redirect, PHP_URL_HOST );
+			$this->assertStringStartsNotWith('//', $this->redirect, 'Request URI: ' . $uri);
+			$this->assertTrue( ! $host || $host === wp_parse_url( home_url(), PHP_URL_HOST ), 'Request URI: ' . $uri );
+		}
+
+		// Confirm a normal request URI's path and query arguments are kept.
+		$_SERVER['REQUEST_URI'] = '/join/?utm_source=x';
+		$this->submit(tag_id: $_ENV['CONVERTKIT_API_TAG_ID']);
+
+		$_SERVER['REQUEST_URI'] = $request_uri;
+
+		$this->assertStringStartsWith('/join/?utm_source=x', $this->redirect);
+	}
+
+	/**
+	 * Test that the form's action URL doesn't start with // when the request URI does.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testFormActionStaysOnSite()
+	{
+		$request_uri            = $_SERVER['REQUEST_URI'] ?? null;
+		$_SERVER['REQUEST_URI'] = '//evil.example/';
+
+		$html = $this->callBlockMethod(
+			'add_form_to_block_content',
+			[
+				'<div class="wp-block-convertkit-form-builder"><input type="email" name="convertkit[email]"></div>',
+				[
+					'form_id'     => 0,
+					'tag_id'      => (int) $_ENV['CONVERTKIT_API_TAG_ID'],
+					'sequence_id' => 0,
+				],
+				0,
+			]
+		);
+
+		$_SERVER['REQUEST_URI'] = $request_uri;
+
+		$parser = new \ConvertKit_HTML_Parser( $html );
+		$this->assertEquals( '/evil.example/', $parser->xpath->query('//form')->item(0)->getAttribute('action') );
+	}
+
+	/**
 	 * Returns a request URI containing a shortcode, with a second // in the query string so
 	 * esc_url() doesn't encode its square brackets.
 	 *
