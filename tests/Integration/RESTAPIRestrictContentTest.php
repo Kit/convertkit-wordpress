@@ -719,6 +719,108 @@ class RESTAPIRestrictContentTest extends WPRestApiTestCase
 	}
 
 	/**
+	 * Test that the subscriber verification route doesn't disclose the permalink of an attachment
+	 * on a restricted Post, when an invalid code is submitted for the attachment's ID.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRestrictContentSubscriberVerificationDoesNotDiscloseAttachmentSlug()
+	{
+		$attachment_id = $this->createAttachmentWithSlug();
+
+		$data = $this->dispatchSubscriberVerificationRequest( $attachment_id );
+
+		$this->assertFalse( $data['success'] );
+		$this->assertStringNotContainsString( 'course-workbook', $data['data'] );
+		$this->assertStringContainsString( 'action="' . esc_attr( add_query_arg( [ 'convertkit_login' => 1 ], home_url( '/' ) ) ) . '"', $data['data'] );
+	}
+
+	/**
+	 * Test that the subscriber authentication route doesn't disclose the permalink of an attachment
+	 * on a restricted Post, when the attachment's ID is submitted.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRestrictContentSubscriberAuthenticationDoesNotDiscloseAttachmentSlug()
+	{
+		$attachment_id = $this->createAttachmentWithSlug();
+
+		$request = new \WP_REST_Request( 'POST', '/kit/v1/restrict-content/subscriber-authentication' );
+		$request->set_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$request->set_body_params(
+			[
+				'convertkit_email'   => $_ENV['CONVERTKIT_API_SUBSCRIBER_EMAIL'],
+				'convertkit_post_id' => $attachment_id,
+			]
+		);
+		$data = rest_get_server()->dispatch( $request )->get_data();
+
+		$this->assertStringNotContainsString( 'course-workbook', $data['data'] );
+	}
+
+	/**
+	 * Test that the subscriber verification route's form action is a published restricted Post's permalink.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testRestrictContentSubscriberVerificationFormActionIsPostPermalink()
+	{
+		$this->set_permalink_structure( '/%postname%/' );
+		$post_id = $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' );
+
+		$data = $this->dispatchSubscriberVerificationRequest( $post_id );
+
+		$this->assertStringContainsString( 'action="' . esc_attr( add_query_arg( [ 'convertkit_login' => 1 ], get_permalink( $post_id ) ) ) . '"', $data['data'] );
+	}
+
+	/**
+	 * Creates an attachment with the slug `course-workbook` on a restricted Post, using pretty permalinks
+	 * so the attachment's permalink includes its slug.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @return  int
+	 */
+	private function createAttachmentWithSlug()
+	{
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$attachment_id = $this->createAttachment( $this->createRestrictedPost( 'post', '<p>Member-only content.</p>' ) );
+		wp_update_post(
+			[
+				'ID'        => $attachment_id,
+				'post_name' => 'course-workbook',
+			]
+		);
+
+		return $attachment_id;
+	}
+
+	/**
+	 * Sends a request to the subscriber verification route with an invalid code for the given Post ID,
+	 * returning the response data.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @param   int $post_id    Post ID.
+	 * @return  array
+	 */
+	private function dispatchSubscriberVerificationRequest( $post_id )
+	{
+		$request = new \WP_REST_Request( 'POST', '/kit/v1/restrict-content/subscriber-verification' );
+		$request->set_header( 'Content-Type', 'application/x-www-form-urlencoded' );
+		$request->set_body_params(
+			[
+				'token'              => 'invalid',
+				'subscriber_code'    => '123456',
+				'convertkit_post_id' => $post_id,
+			]
+		);
+
+		return rest_get_server()->dispatch( $request )->get_data();
+	}
+
+	/**
 	 * Creates a Post restricted to a Kit Product.
 	 *
 	 * @since   3.4.8
