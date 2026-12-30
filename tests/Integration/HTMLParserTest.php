@@ -184,7 +184,7 @@ class HTMLParserTest extends WPTestCase
 		$attributes = $parser->xpath->query('//p/@*');
 		$this->assertEquals( 1, $attributes->length );
 		$this->assertEquals( 'xml:lang', $attributes->item(0)->nodeName );
-		$this->assertEquals( '&{z>}', $attributes->item(0)->value );
+		$this->assertEquals( 'x&{z>}', $attributes->item(0)->value );
 		$this->assertEquals( $expected, $parser->get_body_html() );
 
 		// Confirm no onfocus attribute is output when passed through wptexturize.
