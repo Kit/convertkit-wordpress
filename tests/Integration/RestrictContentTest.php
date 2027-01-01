@@ -488,6 +488,115 @@ class RestrictContentTest extends WPTestCase
 	}
 
 	/**
+	 * Test that a request for an attachment attached to a restricted Post by its Post Type and ID
+	 * (?post_type=attachment&p=<ID>), as a page and a feed, displays a 404 without the attachment,
+	 * as WordPress doesn't set is_attachment() for this request.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testAttachmentByPostTypeAndIDNotDisplayedWhenAttachedToRestrictedPost()
+	{
+		$attachment_id = $this->createRestrictedAttachment();
+
+		$url  = add_query_arg(
+			[
+				'post_type' => 'attachment',
+				'p'         => $attachment_id,
+			],
+			home_url('/')
+		);
+		$feed = add_query_arg(
+			[
+				'feed'            => 'rss2',
+				'withoutcomments' => 1,
+			],
+			$url
+		);
+		foreach ( [ $url, $feed ] as $request ) {
+			$this->go_to($request);
+			$this->resource->maybe_restrict_attachment();
+			$this->assertTrue(is_404(), 'Request: ' . $request);
+			$this->assertFalse(is_feed(), 'Request: ' . $request);
+			$this->assertFalse(have_posts(), 'Request: ' . $request);
+		}
+	}
+
+	/**
+	 * Test that a request for an attachment attached to an unrestricted Post by its Post Type and ID is displayed.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testAttachmentByPostTypeAndIDDisplayedWhenAttachedToUnrestrictedPost()
+	{
+		$attachment_id = static::factory()->attachment->create(
+			[
+				'file'           => 'public-content.pdf',
+				'post_parent'    => static::factory()->post->create(),
+				'post_mime_type' => 'application/pdf',
+			]
+		);
+
+		$this->go_to(
+			add_query_arg(
+				[
+					'post_type' => 'attachment',
+					'p'         => $attachment_id,
+				],
+				home_url('/')
+			)
+		);
+		$this->resource->maybe_restrict_attachment();
+
+		$this->assertFalse(is_404());
+		$this->assertTrue(have_posts());
+	}
+
+	/**
+	 * Test that the single attachment check runs on the `wp` action, which fires for every frontend request,
+	 * including requests to wp-blog-header.php that don't run template_redirect.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testAttachmentCheckRunsOnWPAction()
+	{
+		$this->assertNotFalse(has_action('wp', [ $this->resource, 'maybe_restrict_attachment' ]));
+		$this->assertFalse(has_action('template_redirect', [ $this->resource, 'maybe_restrict_attachment' ]));
+	}
+
+	/**
+	 * Test that feeds don't output the content, excerpt or enclosure of an attachment attached to a restricted Post,
+	 * and do for an attachment attached to an unrestricted Post.
+	 *
+	 * @since   3.5.9
+	 */
+	public function testAttachmentFeedItemRestrictedWhenAttachedToRestrictedPost()
+	{
+		global $post;
+
+		$restricted_id   = $this->createRestrictedAttachment();
+		$unrestricted_id = static::factory()->attachment->create(
+			[
+				'file'           => 'public-content.pdf',
+				'post_parent'    => static::factory()->post->create(),
+				'post_mime_type' => 'application/pdf',
+			]
+		);
+
+		// Setup the restricted attachment, as a feed's loop would.
+		$post = get_post($restricted_id); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata($post);
+		$this->assertEquals('', $this->resource->maybe_restrict_content_preview('<p>File link and description.</p>'));
+		$this->assertEquals('', $this->resource->maybe_restrict_feed_excerpt('Description.'));
+		$this->assertEquals('', $this->resource->maybe_restrict_feed_enclosure('<enclosure url="member-content.pdf" />'));
+
+		// Setup the unrestricted attachment.
+		$post = get_post($unrestricted_id); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		setup_postdata($post);
+		$this->assertEquals('<p>File link and description.</p>', $this->resource->maybe_restrict_content_preview('<p>File link and description.</p>'));
+		$this->assertEquals('<enclosure url="public-content.pdf" />', $this->resource->maybe_restrict_feed_enclosure('<enclosure url="public-content.pdf" />'));
+	}
+
+	/**
 	 * Test that an attachment's oEmbed response is empty when it's attached to a restricted Post,
 	 * and returned when it's attached to an unrestricted Post.
 	 *
@@ -1086,6 +1195,28 @@ class RestrictContentTest extends WPTestCase
 		$this->resource->initialize_classes();
 
 		return $content;
+	}
+
+	/**
+	 * Creates an attachment attached to a restricted Post, storing credentials and the Product it's restricted to.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @return  int
+	 */
+	private function createRestrictedAttachment()
+	{
+		$this->storeCredentials();
+		$this->storeProduct();
+		$this->createRestrictedPostAndLoad();
+
+		return static::factory()->attachment->create(
+			[
+				'file'           => 'member-content.pdf',
+				'post_parent'    => get_the_ID(),
+				'post_mime_type' => 'application/pdf',
+			]
+		);
 	}
 
 	/**
