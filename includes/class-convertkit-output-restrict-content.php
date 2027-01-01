@@ -1114,7 +1114,8 @@ class ConvertKit_Output_Restrict_Content {
 
 		// Bail if this isn't a request for a single attachment. Checks the queried Post, as is_attachment()
 		// is false for some requests returning an attachment e.g. ?post_type=attachment&p=<ID>.
-		if ( ! $wp_query->is_singular() || empty( $wp_query->posts ) || ! $wp_query->posts[0] instanceof WP_Post || 'attachment' !== $wp_query->posts[0]->post_type ) {
+		$posts = $wp_query->is_singular() ? (array) $wp_query->posts : array();
+		if ( empty( $posts ) || ! $posts[0] instanceof WP_Post || 'attachment' !== $posts[0]->post_type ) {
 			return;
 		}
 
@@ -1124,7 +1125,7 @@ class ConvertKit_Output_Restrict_Content {
 		}
 
 		// Bail if the visitor can view the attachment.
-		if ( $this->can_view_attachment( $wp_query->posts[0] ) ) {
+		if ( $this->can_view_attachment( $posts[0] ) ) {
 			return;
 		}
 
