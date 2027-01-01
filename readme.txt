@@ -221,6 +221,10 @@ When one of your email subscribers tries accessing protected membership content,
 
 Yes! Create Products in Kit and sell them directly to your email subscribers. Products can be one-time purchases, subscriptions, or tip jars. Assign Products to WordPress pages and posts as membership content. When newsletter subscribers purchase Products, they automatically get membership access to all associated content in WordPress.
 
+= Does Member Content protect files I upload to a restricted Page or Post? =
+
+Member Content restricts the Page or Post's content. Files uploaded to the Media Library, such as PDFs, are served by WordPress to anyone who has their URL, so the plugin reduces where those URLs are shown but can't prevent access to the files themselves. To sell or gate downloads, deliver them through a Kit product, or use your host's file protection.
+
 = Do newsletter forms and landing pages slow down my site? =
 
 No. Newsletter subscription forms load asynchronously and are optimized for performance. The plugin only loads necessary assets on pages actually displaying newsletter forms. Landing pages are hosted on Kit's servers ensuring fast load times. The lightweight codebase ensures capturing email subscribers doesn't impact your WordPress site speed.
