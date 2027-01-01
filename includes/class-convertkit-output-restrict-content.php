@@ -146,7 +146,7 @@ class ConvertKit_Output_Restrict_Content {
 		add_action( 'wp', array( $this, 'maybe_run_subscriber_verification' ), 4 );
 		add_action( 'wp', array( $this, 'register_content_filter' ), 5 );
 		add_action( 'admin_init', array( $this, 'register_ajax_content_filter' ) );
-		add_action( 'template_redirect', array( $this, 'maybe_restrict_attachment' ), 1 );
+		add_action( 'wp', array( $this, 'maybe_restrict_attachment' ), 1 );
 		add_filter( 'oembed_response_data', array( $this, 'maybe_restrict_oembed_attachment' ), 10, 2 );
 		add_action( 'pre_get_posts', array( $this, 'maybe_exclude_restricted_search_results' ) );
 		add_action( 'pre_get_posts', array( $this, 'maybe_exclude_restricted_attachments' ) );
@@ -1097,10 +1097,14 @@ class ConvertKit_Output_Restrict_Content {
 	}
 
 	/**
-	 * Displays a 404 for an attachment's page, if it's attached to a Post that is restricted
-	 * and the visitor cannot view it, so its file URL isn't disclosed.
+	 * Displays a 404 for a request for a single attachment (its page, feed or embed), if it's attached to a Post
+	 * that is restricted and the visitor cannot view it, reducing where its file URL is output.
 	 *
-	 * Runs before WordPress redirects attachment pages to the file, when attachment pages are disabled.
+	 * Uploaded files are still publicly accessible to anyone with their URL; Member Content restricts a Post's
+	 * content, not its files.
+	 *
+	 * Runs on `wp`, which fires for every frontend request (including those not loading the theme's templates),
+	 * before WordPress redirects attachment pages to the file when attachment pages are disabled.
 	 *
 	 * @since   3.5.1
 	 */
@@ -1108,13 +1112,19 @@ class ConvertKit_Output_Restrict_Content {
 
 		global $wp_query;
 
-		// Bail if this isn't an attachment's page.
-		if ( ! is_attachment() ) {
+		// Bail if this isn't a request for a single attachment. Checks the queried Post, as is_attachment()
+		// is false for some requests returning an attachment e.g. ?post_type=attachment&p=<ID>.
+		if ( ! $wp_query->is_singular() || empty( $wp_query->posts ) || ! $wp_query->posts[0] instanceof WP_Post || 'attachment' !== $wp_query->posts[0]->post_type ) {
 			return;
 		}
 
+		// Initialize classes, if they haven't been initialized yet.
+		if ( ! $this->restrict_content_settings ) {
+			$this->initialize_classes();
+		}
+
 		// Bail if the visitor can view the attachment.
-		if ( $this->can_view_attachment( get_post( get_queried_object_id() ) ) ) {
+		if ( $this->can_view_attachment( $wp_query->posts[0] ) ) {
 			return;
 		}
 
@@ -1650,6 +1660,12 @@ class ConvertKit_Output_Restrict_Content {
 	 */
 	public function maybe_restrict_content_preview( $content ) {
 
+		// Don't output an attachment's content e.g. its file link and description, if it's attached to a Post
+		// the visitor cannot view.
+		if ( $this->is_restricted_attachment() ) {
+			return '';
+		}
+
 		// Bail if the visitor can view the Post.
 		if ( $this->can_view_post( get_the_ID() ) ) {
 			return $content;
@@ -1682,6 +1698,11 @@ class ConvertKit_Output_Restrict_Content {
 	 */
 	public function maybe_restrict_feed_excerpt( $excerpt ) {
 
+		// Don't output an attachment's excerpt or description, if it's attached to a Post the visitor cannot view.
+		if ( $this->is_restricted_attachment() ) {
+			return '';
+		}
+
 		// Bail if the Post has a manually defined excerpt.
 		if ( has_excerpt() ) {
 			return $excerpt;
@@ -1708,12 +1729,36 @@ class ConvertKit_Output_Restrict_Content {
 	 */
 	public function maybe_restrict_feed_enclosure( $html ) {
 
+		// Don't output an attachment's enclosure, if it's attached to a Post the visitor cannot view.
+		if ( $this->is_restricted_attachment() ) {
+			return '';
+		}
+
 		// Bail if the visitor can view the Post.
 		if ( $this->can_view_post( get_the_ID() ) ) {
 			return $html;
 		}
 
 		return '';
+
+	}
+
+	/**
+	 * Determines if the current Post is an attachment attached to a Post the visitor cannot view, as an attachment
+	 * has no Member Content setting of its own.
+	 *
+	 * @since   3.5.9
+	 *
+	 * @return  bool
+	 */
+	private function is_restricted_attachment() {
+
+		$post = get_post();
+		if ( ! $post || 'attachment' !== $post->post_type ) {
+			return false;
+		}
+
+		return ! $this->can_view_attachment( $post );
 
 	}
 
